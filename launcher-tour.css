@@ -1,0 +1,90 @@
+.browser-mock { position: relative; }
+.launcher-legacy-stage {
+  background:
+    linear-gradient(rgba(16, 22, 27, 0.52), rgba(16, 22, 27, 0.62)),
+    url("assets/legacy_bg.png") center / cover no-repeat;
+  border-radius: 10px;
+  padding: 14px;
+  border: 1px solid rgba(192, 132, 252, 0.25);
+}
+.legacy-panel-preview {
+  background: rgba(43, 47, 51, 0.88);
+  border: 1px solid rgba(132, 138, 144, 0.45);
+  border-radius: 4px;
+  padding: 12px 14px;
+}
+.legacy-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.legacy-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: rgba(156, 39, 176, 0.28);
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  color: #f3e8ff;
+}
+.legacy-play-strip {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.legacy-play-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 3px;
+  background: #368f48;
+  border: 1px solid #52b365;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.tour-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  width: 15px;
+  height: 20px;
+  background: #f5edff;
+  clip-path: polygon(0 0, 100% 65%, 56% 68%, 75% 100%, 50% 100%, 32% 72%, 0 90%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform .6s ease, opacity .2s ease;
+}
+.tour-cursor.visible { opacity: 1; }
+.tour-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+.tour-toggle {
+  border: 1px solid var(--edge, rgba(192, 132, 252, 0.35));
+  border-radius: 20px;
+  background: #292039;
+  color: var(--ink, #eef6ff);
+  padding: 7px 12px;
+  min-height: 36px;
+  font: inherit;
+  cursor: pointer;
+}
+.mock-tab.is-selected { box-shadow: 0 0 12px #c084fc44; }
+@media (max-width: 600px) {
+  .tour-toggle { min-height: 44px; }
+  .tour-controls { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-cursor, .tour-toggle { display: none; }
+}

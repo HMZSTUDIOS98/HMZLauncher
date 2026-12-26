@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.spec
+.env
+.vscode/
+.idea/
+minecraft/
+data/

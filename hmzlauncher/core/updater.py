@@ -76,18 +76,18 @@ def check_for_updates(current_version: str = APP_VERSION) -> tuple[UpdateInfo | 
         return None, f"Güncelleme sunucusuna ulaşılamadı: {exc}"
 
     if resp.status_code == 404:
-        return None, f"Güncel sürüm kullanıyorsunuz (v{current_version} — henüz GitHub yayını yok)."
+        return None, f"Güncel sürüm kullanıyorsunuz ({current_version} — henüz GitHub yayını yok)."
     if not resp.ok:
         return None, f"GitHub API yanıt hatası (HTTP {resp.status_code})."
 
     releases: list[dict[str, Any]] = resp.json()
     if not isinstance(releases, list) or not releases:
-        return None, f"Güncel sürüm kullanıyorsunuz (v{current_version})."
+        return None, f"Güncel sürüm kullanıyorsunuz ({current_version})."
 
     # Find the newest non-draft release (including Alpha pre-releases)
     valid = [r for r in releases if not r.get("draft")]
     if not valid:
-        return None, f"Güncel sürüm kullanıyorsunuz (v{current_version})."
+        return None, f"Güncel sürüm kullanıyorsunuz ({current_version})."
 
     valid.sort(key=lambda r: parse_version_tuple(str(r.get("tag_name", ""))), reverse=True)
     latest = valid[0]
@@ -95,7 +95,7 @@ def check_for_updates(current_version: str = APP_VERSION) -> tuple[UpdateInfo | 
     clean_ver = tag.lstrip("vV")
 
     if not is_newer_version(clean_ver, current_version):
-        return None, f"HMZLauncher güncel (v{current_version})."
+        return None, f"HMZLauncher güncel ({current_version})."
 
     installer_url = ""
     installer_name = ""
@@ -176,8 +176,27 @@ def download_update_installer(
 
 
 def launch_installer_and_prepare_exit(installer_path: Path) -> None:
-    """Start the downloaded Setup EXE detached so the current launcher can exit cleanly."""
+    """Start the downloaded Inno Setup EXE in unattended auto-update mode so the launcher updates itself cleanly."""
+    silent_args = "/SILENT /CLOSEAPPLICATIONS /NORESTART"
     if os.name == "nt":
-        subprocess.Popen([str(installer_path)], close_fds=True)
+        try:
+            import ctypes
+
+            rc = ctypes.windll.shell32.ShellExecuteW(
+                None,
+                "open",
+                str(installer_path),
+                silent_args,
+                str(installer_path.parent),
+                1,
+            )
+            if rc > 32:
+                return
+        except Exception:
+            pass
+        subprocess.Popen(
+            [str(installer_path), "/SILENT", "/CLOSEAPPLICATIONS", "/NORESTART"],
+            close_fds=True,
+        )
     else:
         subprocess.Popen([str(installer_path)])

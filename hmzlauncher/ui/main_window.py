@@ -157,39 +157,11 @@ class MainWindow(QMainWindow):
         outer.setSpacing(18)
 
         # ==============================================================
-        # LEFT ZONE: Brand Header + Notices / Mod Manager / Settings / Console
+        # LEFT ZONE: Notices / Mod Manager / Settings / Console
         # ==============================================================
         left_col = QVBoxLayout()
         left_col.setContentsMargins(0, 0, 0, 0)
         left_col.setSpacing(12)
-
-        # Top-left floating brand header over the panorama
-        brand_bar = QHBoxLayout()
-        brand_bar.setSpacing(10)
-
-        logo_pm = QPixmap(str(get_asset_path("logo.png")))
-        if not logo_pm.isNull():
-            logo_lbl = QLabel()
-            logo_lbl.setPixmap(
-                logo_pm.scaled(42, 42, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-            )
-            logo_lbl.setFixedSize(42, 42)
-            brand_bar.addWidget(logo_lbl)
-
-        brand_title = QLabel(APP_NAME)
-        brand_title.setObjectName("BrandTitle")
-        brand_bar.addWidget(brand_title)
-
-        alpha_badge = QLabel(f"NT v5.1 • {APP_CHANNEL} • Build {APP_BUILD}")
-        alpha_badge.setObjectName("AlphaBadge")
-        alpha_badge.setFixedHeight(20)
-        brand_bar.addWidget(alpha_badge)
-
-        studio_lbl = QLabel("• HMZ Studios")
-        studio_lbl.setStyleSheet("color: rgba(230, 234, 238, 0.78); font-size: 12px; font-weight: 600;")
-        brand_bar.addWidget(studio_lbl)
-        brand_bar.addStretch()
-        left_col.addLayout(brand_bar)
 
         # Left Workspace Stack
         self.pages = QStackedWidget()

@@ -26,6 +26,47 @@
 - **Canlı Haberler & Tüm Sürüm Notları:** Resmi `minecraft.net` haberleri ve Minecraft'ın tüm sürümleri için canlı sürüm notları.
 - **Ayarlar & Geliştirici Konsolu:** RAM seçimi, otomatik Java algılama, çözünürlük/tam ekran, ek JVM argümanları, otomatik güncelleme denetimi ve zaman damgalı canlı konsol.
 
+## Ekran Görüntüleri
+
+<p align="center">
+  <img src="docs/screenshots/main.jpg" alt="HMZLauncher Ana Ekran" width="100%" />
+  <br />
+  <sub>Ana Ekran</sub>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/accounts.jpg" alt="Hesap Ekleme" width="100%" /><br />
+      <sub>Hesap Ekleme (Ely.by, Microsoft, Bedava)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/versions.jpg" alt="Sürüm İndir ve Mod Yöneticisi" width="100%" /><br />
+      <sub>Sürüm İndir &amp; Mod Yöneticisi</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/news.jpg" alt="Minecraft Haberleri" width="100%" /><br />
+      <sub>Minecraft Haberleri</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/patch-notes.jpg" alt="Sürüm Notları" width="100%" /><br />
+      <sub>Sürüm Notları</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/settings.jpg" alt="Ayarlar" width="100%" /><br />
+      <sub>Minecraft &amp; Başlatıcı Ayarları</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/console.jpg" alt="Geliştirici Konsolu" width="100%" /><br />
+      <sub>Geliştirici Konsolu</sub>
+    </td>
+  </tr>
+</table>
+
 ## Çalıştırma (Python 3.11+)
 
 ```powershell

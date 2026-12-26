@@ -2,24 +2,29 @@
   <img src="hmzlauncher/assets/logo.png" alt="HMZLauncher Logo" width="128" />
 </p>
 
-<h1 align="center">HMZLauncher <code>NT v5.1-alpha (Build A113)</code></h1>
+<h1 align="center">HMZLauncher</h1>
 
 <p align="center">
-  <strong>HMZ Studios</strong> tarafından geliştirilen, Legacy Launcher tarzı duman-gri arayüze sahip modern Minecraft başlatıcısı.
+  <strong>HMZSTUDIOS</strong> tarafından geliştirilen, Legacy Launcher tarzı modern Minecraft başlatıcısı.
+  <br />
+  <a href="https://hmzstudios98.github.io/HMZLauncher/">Web Sitesi</a> ·
+  <a href="https://github.com/HMZSTUDIOS98/HMZLauncher/releases">Sürümler</a>
 </p>
 
 ---
 
-## Özellikler (`v0.1.0-alpha`)
+## Özellikler
 
-- **Otantik Legacy Launcher Arayüzü:** Buğulu Minecraft panoraması üzerinde sağ dikey duman-gri kontrol/giriş paneli, panel içi `← Hesap ekle` geçişleri ve solda duyurular / araçlar alanı.
-- **990+ Otomatik Minecraft Sürümü:** `Vanilla (Release)`, `Snapshot`, `Old Beta`, `Old Alpha` ve entegre **`OptiFine`** sürümleri otomatik listelenir.
-- **Mod Yükleyiciler:** `OptiFine`, `Fabric`, `Forge`, `NeoForge` ve `Quilt` tek tıkla kurulur.
+- **Otantik Legacy Launcher Arayüzü:** Buğulu Minecraft panoraması üzerinde sağ dikey duman-gri kontrol/giriş paneli, panel içi `← Hesap ekle` geçişleri ve özelleştirilebilir arka plan.
+- **Tüm Minecraft Sürümleri:** `Vanilla (Release)`, `Snapshot`, `Old Beta`, `Old Alpha` ve entegre `OptiFine` sürümleri tek yerden yönetilir.
+- **Mod Yükleyiciler ve Güncelleme:** `OptiFine`, `Fabric`, `Forge`, `NeoForge` ve `Quilt` kurulumu, modlu sürüm güncelleme (yenisini kurup eskisini otomatik kaldırma) ve tek tıkla `mods` klasörü erişimi.
 - **Esnek Hesap Yönetimi:**
-  - **Ely.by kostüm sistemi** (otomatik `authlib-injector.jar` kurulumu + 2FA desteği)
+  - **Ely.by kostüm sistemi** (resmi OAuth2 + PKCE tarayıcı girişi ve otomatik `authlib-injector` kostüm desteği)
   - **Microsoft** (OAuth2 + PKCE tarayıcı girişi)
   - **Bedava (şifresiz)** (Standart Offline UUIDv3 yerel profil)
-- **Tam Ayarlar & Geliştirici Konsolu:** RAM seçimi, otomatik Java algılama, özel arka plan seçimi, çözünürlük/tam ekran, ek JVM argümanları ve canlı konsol günlükleri.
+  - Windows DPAPI ile şifreli yerel oturum saklama
+- **Canlı Haberler & Tüm Sürüm Notları:** Resmi `minecraft.net` haberleri ve Minecraft'ın tüm sürümleri için canlı sürüm notları.
+- **Ayarlar & Geliştirici Konsolu:** RAM seçimi, otomatik Java algılama, çözünürlük/tam ekran, ek JVM argümanları, otomatik güncelleme denetimi ve zaman damgalı canlı konsol.
 
 ## Çalıştırma (Python 3.11+)
 

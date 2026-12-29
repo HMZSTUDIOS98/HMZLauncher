@@ -82,7 +82,7 @@ html.anniversary-active body {
   border-radius: 50%;
   object-fit: contain;
   flex-shrink: 0;
-  animation: annivSpawnSpin 7s linear infinite;
+  animation: annivSpawnSpin 3.5s linear infinite;
 }
 
 .anniversary-date {

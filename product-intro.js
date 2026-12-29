@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   'use strict';
 
   const root = document.documentElement;
@@ -59,7 +59,7 @@
   dialog.className = 'product-intro pi-launcher';
   dialog.setAttribute('aria-label', name + ' açılış animasyonu');
   dialog.innerHTML =
-    '<img class="pi-spawn" src="assets/forsaken-spawn.webp" alt="" aria-hidden="true">' +
+    '<img class="pi-spawn" src="assets/forsaken-spawn.webp?v=hd" alt="" aria-hidden="true">' +
     '<div class="pi-stage">' +
       '<div class="pi-brand-badge">' +
         '<img class="pi-logo" src="assets/hmzlauncher-logo.png" alt="" width="34" height="34">' +

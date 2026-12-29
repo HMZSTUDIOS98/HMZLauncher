@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   'use strict';
 
   const root = document.documentElement;
@@ -64,7 +64,7 @@
       '<div class="anniversary-inner">' +
         '<div class="anniversary-copy">' +
           '<div class="anniversary-head">' +
-            '<img class="anniv-spawn-emblem" src="assets/forsaken-spawn.webp" alt="" width="34" height="34" aria-hidden="true">' +
+            '<img class="anniv-spawn-emblem" src="assets/forsaken-spawn.webp?v=hd" alt="" width="34" height="34" aria-hidden="true">' +
             '<p class="anniversary-date">25 Aralık · 25 Ocak · GLORY TO THE SPAWN</p>' +
           '</div>' +
           '<h2 id="anniversary-title">Forsaken Yıl Dönümü Etkinliği</h2>' +

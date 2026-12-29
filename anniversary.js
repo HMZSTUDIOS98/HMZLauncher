@@ -94,7 +94,15 @@
 
     const memeTextEl = showcase.querySelector('#anniversary-meme-text');
     const memeBtn = showcase.querySelector('#anniversary-meme-btn');
-    memeTextEl.textContent = memes[0];
+    const storageKey = 'hmz_anniv_meme_idx:HMZLauncher';
+    let lastIdx = -1;
+    try { lastIdx = Number(sessionStorage.getItem(storageKey)); } catch (e) {}
+    memeIdx = Math.floor(Math.random() * memes.length);
+    if (memes.length > 1 && memeIdx === lastIdx) {
+      memeIdx = (memeIdx + 1 + Math.floor(Math.random() * (memes.length - 1))) % memes.length;
+    }
+    try { sessionStorage.setItem(storageKey, String(memeIdx)); } catch (e) {}
+    memeTextEl.textContent = memes[memeIdx];
 
     memeBtn.addEventListener('click', () => {
       memeIdx = (memeIdx + 1) % memes.length;

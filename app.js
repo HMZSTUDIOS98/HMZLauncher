@@ -1,22 +1,54 @@
 (() => {
-  // 1. Mobile Nav & Active Link
-  const btn = document.querySelector('.nav-toggle');
+  'use strict';
+
+  // 1. Mobile / Tablet Navigation Drawer & Active Page Link
+  const toggleBtn = document.querySelector('.nav-toggle');
   const nav = document.getElementById('main-nav');
-  if (btn && nav) {
-    const close = () => {
-      nav.classList.remove('open');
-      btn.setAttribute('aria-expanded', 'false');
+  const mobileQuery = window.matchMedia('(max-width: 960px)');
+
+  if (toggleBtn && nav) {
+    const setOpen = (isOpen, { restoreFocus = false } = {}) => {
+      nav.classList.toggle('open', isOpen);
+      toggleBtn.setAttribute('aria-expanded', String(isOpen));
+      toggleBtn.setAttribute('aria-label', isOpen ? 'Menüyü kapat' : 'Menüyü aç');
+      if (!isOpen && restoreFocus) {
+        toggleBtn.focus();
+      }
     };
-    btn.addEventListener('click', () => {
-      const open = nav.classList.toggle('open');
-      btn.setAttribute('aria-expanded', String(open));
+
+    toggleBtn.addEventListener('click', () => {
+      setOpen(!nav.classList.contains('open'));
     });
-    nav.querySelectorAll('a').forEach((a) => a.addEventListener('click', close));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+
+    nav.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => setOpen(false));
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && nav.classList.contains('open')) {
+        setOpen(false, { restoreFocus: true });
+      }
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!nav.classList.contains('open')) return;
+      if (nav.contains(e.target) || toggleBtn.contains(e.target)) return;
+      setOpen(false);
+    });
+
+    const handleMediaChange = (e) => {
+      if (!e.matches) setOpen(false);
+    };
+    if (typeof mobileQuery.addEventListener === 'function') {
+      mobileQuery.addEventListener('change', handleMediaChange);
+    }
 
     const current = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-    nav.querySelectorAll('a[data-page]').forEach((a) => {
-      if (a.dataset.page === current) a.classList.add('active');
+    nav.querySelectorAll('a[data-page]').forEach((link) => {
+      if (link.dataset.page === current) {
+        link.classList.add('active');
+        link.setAttribute('aria-current', 'page');
+      }
     });
   }
 
@@ -34,51 +66,75 @@
         url: 'OptiFine 1.21.4 • 992 Sürüm Yüklendi',
         status: 'Oyuna Hazır',
         title: 'Legacy Tarzı Kontrol Paneli',
-        desc: 'Buğulu Minecraft panoraması, sağda duman-gri giriş kartı ve tek tıkla Oyuna gir.',
+        desc: 'Buğulu Minecraft panoraması, sağda duman-gri giriş kartı ve tek tıkla Oyuna gir. F3 açıkken bile kafan karışmaz.',
         cta: 'Oyuna gir',
       },
       accounts: {
         url: 'Hesap ekle · Ely.by OAuth2 + Microsoft + Bedava',
         status: 'PKCE Güvenli',
         title: 'Ely.by Kostüm Sistemi & Çoklu Hesap',
-        desc: 'Tarayıcıdan resmi Ely.by OAuth2 (PKCE) girişi, Microsoft ve şifresiz yerel profiller.',
+        desc: 'Tarayıcıdan resmi Ely.by OAuth2 (PKCE) girişi, Microsoft doğrulaması ve şifresiz yerel profiller; belirteçler DPAPI ile kilitli.',
         cta: 'Hesap ekle',
       },
       mods: {
         url: 'OptiFine · Fabric · Forge · NeoForge · Quilt',
         status: 'Otomatik Kurulum',
         title: 'Vanilla, Snapshot, Beta, Alpha & Modlar',
-        desc: 'Tüm tarihsel sürümlerden en yeni mod yükleyicilere kadar tek panelden kurulum.',
+        desc: 'Nostaljik Old Alpha dünyalarından en taze modlu sürümlere kadar tek panelden kurulum; bozuk Java sürümü aramak yok.',
         cta: 'Kur ve oyna',
       },
     };
 
-    mock.querySelectorAll('.mock-tab[data-tab]').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const d = tabData[tab.dataset.tab];
-        if (!d) return;
-        mock.querySelectorAll('.mock-tab').forEach((t) => t.classList.remove('is-selected'));
-        tab.classList.add('is-selected');
-        urlEl.textContent = d.url;
-        statusEl.textContent = d.status;
-        titleEl.textContent = d.title;
-        descEl.textContent = d.desc;
-        if (ctaEl) ctaEl.textContent = d.cta;
+    const tabs = [...mock.querySelectorAll('.mock-tab[data-tab]')];
+    const selectTab = (tab) => {
+      const data = tabData[tab.dataset.tab];
+      if (!data) return;
+      tabs.forEach((item) => {
+        const active = item === tab;
+        item.classList.toggle('is-selected', active);
+        item.setAttribute('aria-pressed', String(active));
+      });
+      urlEl.textContent = data.url;
+      statusEl.textContent = data.status;
+      titleEl.textContent = data.title;
+      descEl.textContent = data.desc;
+      if (ctaEl) ctaEl.textContent = data.cta;
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.setAttribute('aria-pressed', String(tab.classList.contains('is-selected')));
+      tab.addEventListener('click', () => selectTab(tab));
+      tab.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const nextIndex = (index + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[nextIndex].focus();
+        selectTab(tabs[nextIndex]);
       });
     });
   }
 
-  // 3. Download Toast (HMZ Studios signature)
+  // 3. Back-To-Top Visibility
+  const toTop = document.querySelector('.to-top');
+  if (toTop) {
+    const updateToTop = () => {
+      toTop.classList.toggle('show', window.scrollY > 320);
+    };
+    window.addEventListener('scroll', updateToTop, { passive: true });
+    updateToTop();
+  }
+
+  // 4. Download Toast (Real Release Copy)
   const toast = document.createElement('div');
   toast.className = 'dl-toast';
   toast.setAttribute('role', 'status');
   toast.setAttribute('aria-live', 'polite');
   toast.innerHTML =
     '<div class="dl-toast-top">' +
-      '<strong>Alpha Geliştirme · HMZLauncher</strong>' +
+      '<strong>HMZLauncher İndiriliyor</strong>' +
       '<button type="button" class="dl-toast-close">Kapat</button>' +
     '</div>' +
-    '<p>HMZLauncher şu anda aktif Alpha geliştirme sürecindedir. Sürüm yayınlandığında buradan doğrudan indirebileceksin.</p>';
+    '<p>GitHub Releases paketi hazırlanıyor — Java sürümünü suçlamadan önce RAM kaydırıcısına bir göz atmayı unutma.</p>';
   document.body.appendChild(toast);
 
   let timer;
@@ -86,7 +142,7 @@
   toast.querySelector('.dl-toast-close').addEventListener('click', hideToast);
 
   document.addEventListener('click', (e) => {
-    const link = e.target.closest('a[href*="/releases/download/"], a.dl-pill');
+    const link = e.target.closest('a[href*="/releases/download/"], a.dl-pill, a[data-release-download]');
     if (!link) return;
     clearTimeout(timer);
     toast.classList.add('show');

@@ -1,73 +1,131 @@
 (() => {
-  const name = document.documentElement.dataset.studio;
-  if (!['PyVoyager', 'HMZtoHDD', 'HMZLauncher'].includes(name)) return;
-  if (!window.HTMLDialogElement || !HTMLDialogElement.prototype.showModal ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const nav = performance.getEntriesByType('navigation')[0];
+  'use strict';
+
+  const root = document.documentElement;
+  const name = root.dataset.studio;
+
+  const releasePage = () => {
+    root.classList.remove('intro-pending');
+    root.classList.add('intro-revealed');
+  };
+
+  if (!['PyVoyager', 'HMZtoHDD', 'HMZLauncher'].includes(name)) {
+    root.classList.remove('intro-pending');
+    return;
+  }
+
+  if (
+    !window.HTMLDialogElement ||
+    !HTMLDialogElement.prototype.showModal ||
+    (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  ) {
+    root.classList.remove('intro-pending');
+    return;
+  }
+
+  const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   const tabMark = 'hmz-intro:' + name;
-  if (nav?.type === 'back_forward') return;
-  if (nav?.type !== 'reload' && window.name === tabMark) return;
+  if (nav && nav.type === 'back_forward') {
+    root.classList.remove('intro-pending');
+    return;
+  }
+  if ((!nav || nav.type !== 'reload') && window.name === tabMark) {
+    root.classList.remove('intro-pending');
+    return;
+  }
+
   window.name = tabMark;
 
-  const launcher = `<svg class="pi-art" viewBox="0 0 360 220" aria-hidden="true">
+  const launcherSvg = `<svg class="pi-art" viewBox="0 0 360 220" aria-hidden="true">
     <g class="pi-orbit" fill="none" stroke="currentColor">
-      <ellipse cx="180" cy="110" rx="148" ry="66" stroke-dasharray="2 7"/>
-      <ellipse cx="180" cy="110" rx="122" ry="88" opacity=".35"/>
+      <ellipse cx="180" cy="112" rx="146" ry="64" stroke-dasharray="3 7" opacity="0.85"/>
+      <ellipse cx="180" cy="112" rx="118" ry="86" stroke="#4ade80" opacity="0.32"/>
     </g>
-    <g class="pi-window" stroke="currentColor" stroke-width="2" fill="#211834">
-      <polygon points="180,46 244,79 180,112 116,79" fill="#2d4c35"/>
-      <polygon points="116,79 180,112 180,174 116,141" fill="#1d182b"/>
-      <polygon points="244,79 180,112 180,174 244,141" fill="#2a1f42"/>
-      <path class="pi-route" d="M180 34l14 26-14 14-14-14z" fill="#c084fc" stroke="#f3e8ff" stroke-width="1.8"/>
+    <g class="pi-window" stroke="currentColor" stroke-width="2" fill="#131026">
+      <polygon points="180,48 244,81 180,114 116,81" fill="#234f34" stroke="#4ade80"/>
+      <polygon points="116,81 180,114 180,176 116,143" fill="#141127"/>
+      <polygon points="244,81 180,114 180,176 244,143" fill="#24193d"/>
+      <path class="pi-route" d="M180 30l15 27-15 15-15-15z" fill="#c084fc" stroke="#e9d5ff" stroke-width="1.8"/>
     </g>
-    <circle class="pi-beacon" cx="180" cy="34" r="5" fill="#4ade80"/>
+    <circle class="pi-beacon" cx="180" cy="30" r="5" fill="#4ade80"/>
   </svg>`;
 
-  const base = new URL('.', document.currentScript.src);
+  const base = new URL('.', (document.currentScript && document.currentScript.src) || window.location.href);
   const sound = new Audio(new URL('assets/product-intro.mp3', base).href);
   sound.volume = 0.55;
   sound.preload = 'auto';
+
   const dialog = document.createElement('dialog');
-  dialog.className = 'product-intro pi-browser';
-  dialog.setAttribute('aria-label', name + ' açılışı');
-  dialog.innerHTML = `<img class="pi-spawn" src="assets/forsaken-spawn.webp" alt="" aria-hidden="true"><div class="pi-stage">
-    <div class="pi-visual">${launcher}</div>
-    <div class="pi-kicker">HMZSTUDIOS</div>
-    <h2>${name}</h2>
-    <div class="pi-progress" aria-hidden="true"><i></i></div>
-    <button type="button" class="pi-skip">Açılışı geç →</button>
-  </div>`;
+  dialog.className = 'product-intro pi-launcher';
+  dialog.setAttribute('aria-label', name + ' açılış animasyonu');
+  dialog.innerHTML =
+    '<img class="pi-spawn" src="assets/forsaken-spawn.webp" alt="" aria-hidden="true">' +
+    '<div class="pi-stage">' +
+      '<div class="pi-brand-badge">' +
+        '<img class="pi-logo" src="assets/hmzlauncher-logo.png" alt="" width="34" height="34">' +
+        '<span class="pi-kicker">HMZSTUDIOS · NT v5.1-alpha</span>' +
+      '</div>' +
+      '<div class="pi-visual">' + launcherSvg + '</div>' +
+      '<h2>' + name + '</h2>' +
+      '<p class="pi-subtitle">Özel Minecraft Başlatıcı · Sürüm &amp; Hesap Kontrolü</p>' +
+      '<div class="pi-progress" aria-hidden="true"><i></i></div>' +
+      '<button type="button" class="pi-skip">Açılışı geç →</button>' +
+    '</div>';
+
   document.body.append(dialog);
-  let played = false, pending = false, closed = false;
+
+  let played = false;
+  let pending = false;
+  let closed = false;
   const gestures = ['click', 'pointerup', 'touchend', 'keyup'];
+
   function detachGestures() {
-    gestures.forEach(type => document.removeEventListener(type, onGesture, true));
+    gestures.forEach((type) => document.removeEventListener(type, onGesture, true));
   }
+
   function playSound() {
     if (closed || !dialog.open || played || pending) return;
     pending = true;
     sound.play().then(() => {
-      if (closed) { sound.pause(); return; }
+      if (closed) {
+        sound.pause();
+        return;
+      }
       played = true;
       detachGestures();
-    }).catch(() => {}).finally(() => { pending = false; });
+    }).catch(() => {}).finally(() => {
+      pending = false;
+    });
   }
+
   function onGesture(event) {
     if (!event.isTrusted || event.repeat) return;
     playSound();
   }
+
   dialog.showModal();
-  gestures.forEach(type => document.addEventListener(type, onGesture, true));
+  gestures.forEach((type) => document.addEventListener(type, onGesture, true));
   playSound();
-  const timer = setTimeout(() => dialog.close(), 4000);
-  dialog.querySelector('.pi-skip').addEventListener('click', () => dialog.close());
+
+  const timer = window.setTimeout(() => {
+    if (dialog.open) dialog.close();
+  }, 3600);
+
+  dialog.querySelector('.pi-skip').addEventListener('click', () => {
+    if (dialog.open) dialog.close();
+  });
+
   dialog.addEventListener('close', () => {
-    clearTimeout(timer);
+    window.clearTimeout(timer);
     closed = true;
     detachGestures();
     sound.pause();
     sound.currentTime = 0;
     dialog.remove();
+    releasePage();
   }, { once: true });
-  window.addEventListener('pageshow', event => { if (event.persisted && dialog.open) dialog.close(); }, { once: true });
+
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && dialog.open) dialog.close();
+  }, { once: true });
 })();

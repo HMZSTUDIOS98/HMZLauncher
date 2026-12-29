@@ -6,72 +6,220 @@
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: 20px;
+  padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
   border: 0;
   overflow: auto;
-  color: #f4edf8;
-  background: radial-gradient(ellipse at 50% 42%, var(--pi-glow), #100d18 74%);
-  --pi-color: #c9b8ff;
-  --pi-glow: #332850;
+  color: #eef6ff;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(192, 132, 252, 0.22), transparent 52%),
+    radial-gradient(circle at 50% 62%, rgba(74, 222, 128, 0.14), transparent 48%),
+    #070812;
+  --pi-color: #c084fc;
+  --pi-accent: #4ade80;
+  --pi-soft: #e9d5ff;
 }
-.product-intro.pi-storage { --pi-color: #e1b5eb; --pi-glow: #3b2647; }
-.product-intro[open] { display: grid; place-items: center; animation: piCurtain 4s ease both; }
-.product-intro::backdrop { background: #100d18; }
-.pi-stage { width: min(100%, 480px); text-align: center; }
-.pi-visual { width: min(82vw, 360px); margin: 0 auto; color: var(--pi-color); filter: drop-shadow(0 0 18px #ac89ed55); }
-.pi-art { display: block; width: 100%; height: auto; }
-.pi-orbit { transform-origin: center; animation: piTurn 18s linear infinite; }
-.pi-window, .pi-disk { animation: piReveal 1.2s ease both; transform-origin: center; }
-.pi-route { stroke-dasharray: 180; animation: piDraw 2.5s .5s both; }
-.pi-beacon { animation: piBeacon 1.2s 1.4s ease both; }
-.pi-tab { animation: piBeacon 1.5s .6s ease both; }
-.pi-scan { animation: piScan 2.8s .4s ease-in-out both; }
-.pi-kicker { color: var(--pi-color); font: 700 .72rem/1.5 monospace; letter-spacing: .2em; }
-.pi-stage h2 { margin: 4px 0; font-size: clamp(2.2rem, 8vw, 4rem); letter-spacing: -.055em; animation: piText .9s .35s both; }
-.pi-progress { width: min(75%, 260px); height: 3px; margin: 18px auto; overflow: hidden; background: #ffffff25; border-radius: 5px; }
-.pi-progress i { display: block; height: 100%; background: var(--pi-color); transform-origin: left; animation: piLoad 4s linear both; }
-.pi-skip { color: #f4edf8; background: #ffffff0c; border: 1px solid #ffffff35; border-radius: 30px; padding: 10px 18px; font: inherit; cursor: pointer; min-height: 44px; }
-.pi-skip:focus-visible { outline: 2px solid var(--pi-color); outline-offset: 3px; }
-@keyframes piCurtain { 0% { opacity: 0; } 8%, 88% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes piTurn { to { transform: rotate(360deg); } }
-@keyframes piReveal { from { opacity: 0; transform: translateY(12px) scale(.9); } to { opacity: 1; transform: none; } }
-@keyframes piDraw { from { stroke-dashoffset: 180; } to { stroke-dashoffset: 0; } }
-@keyframes piBeacon { 0%, 100% { opacity: 1; } 45% { opacity: .35; } }
-@keyframes piScan { 0% { transform: translateY(0); opacity: 0; } 15%, 80% { opacity: 1; } 100% { transform: translateY(95px); opacity: 0; } }
-@keyframes piText { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes piLoad { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (max-height: 540px) { .pi-visual { width: min(45vh, 280px); } .pi-progress { margin: 8px auto; } }
-@media (prefers-reduced-motion: reduce) { .product-intro { display: none !important; } }
+
+.product-intro[open] {
+  display: grid;
+  place-items: center;
+  animation: piCurtain 3.6s ease both;
+}
+
+.product-intro::backdrop {
+  background: #070812;
+}
 
 .product-intro .pi-spawn {
   position: absolute;
-  width: min(72vw, 440px);
+  width: min(72vw, 420px);
   height: auto;
-  max-height: 72vh;
+  max-height: 68vh;
   object-fit: contain;
   left: 50%;
-  top: 46%;
+  top: 48%;
   pointer-events: none;
   opacity: 0;
-  filter: drop-shadow(0 0 24px var(--pi-color));
-  animation: piSpawnReveal 3.8s ease both;
-}
-.product-intro .pi-stage { position: relative; z-index: 1; }
-@keyframes piSpawnReveal {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(.72) rotate(-12deg); }
-  32% { opacity: .22; transform: translate(-50%, -50%) scale(1) rotate(0); }
-  78% { opacity: .15; transform: translate(-50%, -50%) scale(1.05) rotate(5deg); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) rotate(7deg); }
+  animation: piSpawnReveal 3.5s ease both;
 }
 
-.pi-sound:not([hidden]) {
-  color: #f4edf8;
-  background: #382a4b;
-  border: 1px solid #c9b8ff;
-  border-radius: 30px;
-  padding: 10px 18px;
+.pi-stage {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 480px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pi-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  background: rgba(16, 18, 34, 0.88);
+  border: 1px solid rgba(192, 132, 252, 0.4);
+  margin-bottom: 10px;
+  animation: piText 0.7s 0.1s both;
+}
+
+.pi-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.pi-kicker {
+  color: var(--pi-soft);
+  font: 700 0.72rem/1.4 "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.pi-visual {
+  width: min(74vw, 310px);
+  margin: 0 auto;
+  color: var(--pi-color);
+}
+
+.pi-art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pi-orbit {
+  transform-origin: center;
+  animation: piTurn 16s linear infinite;
+}
+
+.pi-window {
+  animation: piReveal 1s ease both;
+  transform-origin: center;
+}
+
+.pi-route {
+  stroke-dasharray: 180;
+  animation: piDraw 2s 0.35s both;
+}
+
+.pi-beacon {
+  animation: piBeacon 1.4s 1s ease both;
+}
+
+.pi-stage h2 {
+  margin: 4px 0 6px;
+  font-size: clamp(2rem, 7.5vw, 3.35rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  font-weight: 900;
+  background: linear-gradient(95deg, #e9d5ff, #c084fc, #4ade80);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: piText 0.8s 0.25s both;
+}
+
+.pi-subtitle {
+  margin: 0;
+  color: #b3a9c9;
+  font-size: clamp(0.88rem, 2.4vw, 1rem);
+  font-weight: 600;
+  animation: piText 0.8s 0.4s both;
+}
+
+.pi-progress {
+  width: min(78%, 270px);
+  height: 4px;
+  margin: 16px auto;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
+.pi-progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--pi-color), var(--pi-accent));
+  transform-origin: left;
+  animation: piLoad 3.6s linear both;
+}
+
+.pi-skip {
+  color: #eef6ff;
+  background: rgba(16, 18, 34, 0.9);
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  border-radius: 999px;
+  padding: 10px 20px;
   font: inherit;
-  min-height: 44px;
+  font-size: 0.9rem;
+  font-weight: 700;
   cursor: pointer;
-  margin-right: 8px;
+  min-height: 44px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.pi-skip:hover {
+  border-color: var(--pi-accent);
+  background: rgba(74, 222, 128, 0.16);
+}
+
+.pi-skip:focus-visible {
+  outline: 2px solid var(--pi-accent);
+  outline-offset: 3px;
+}
+
+@keyframes piCurtain {
+  0% { opacity: 0; }
+  8%, 88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes piTurn {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes piReveal {
+  from { opacity: 0; transform: translateY(10px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes piDraw {
+  from { stroke-dashoffset: 180; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes piBeacon {
+  0%, 100% { opacity: 1; }
+  45% { opacity: 0.4; }
+}
+
+@keyframes piText {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes piLoad {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes piSpawnReveal {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.76) rotate(-180deg); }
+  28% { opacity: 0.2; transform: translate(-50%, -50%) scale(1) rotate(-60deg); }
+  75% { opacity: 0.16; transform: translate(-50%, -50%) scale(1.04) rotate(100deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.08) rotate(180deg); }
+}
+
+@media (max-height: 660px) {
+  .pi-visual { width: min(44vh, 220px); }
+  .pi-progress { margin: 12px auto; }
+  .pi-brand-badge { margin-bottom: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-intro { display: none !important; }
 }

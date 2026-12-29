@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   color-scheme: dark;
   --bg: #070812;
   --bg-alt: #0b0d1b;
@@ -168,7 +168,7 @@ button {
   height: 24px;
   border-radius: 50%;
   object-fit: contain;
-  animation: spawnSpin 18s linear infinite;
+  animation: spawnSpin 9s linear infinite;
 }
 
 .nav-toggle {
@@ -327,7 +327,7 @@ h3 {
   border-radius: 50%;
   object-fit: contain;
   flex-shrink: 0;
-  animation: spawnSpin 14s linear infinite;
+  animation: spawnSpin 7s linear infinite;
 }
 
 html.anniversary-active .anniv-pill,

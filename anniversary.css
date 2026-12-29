@@ -1,4 +1,4 @@
-html.anniversary-active[data-studio] {
+﻿html.anniversary-active[data-studio] {
   --lilac: #f1a0ae;
   --violet: #a82a49;
   --edge: #e3718538;
@@ -82,7 +82,7 @@ html.anniversary-active body {
   border-radius: 50%;
   object-fit: contain;
   flex-shrink: 0;
-  animation: annivSpawnSpin 14s linear infinite;
+  animation: annivSpawnSpin 7s linear infinite;
 }
 
 .anniversary-date {

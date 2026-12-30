@@ -44,9 +44,10 @@
   }
 
   function mountShowcase() {
-    const page = location.pathname.split('/').pop();
+    const normPath = (location.pathname || '/').toLowerCase().replace(/index\.html$/, '');
+    const isHome = normPath === '/hmzlauncher/' || normPath === '/hmzlauncher' || normPath === '/' || normPath === '';
     const hero = document.querySelector('main .hero');
-    if (!hero || (page && page !== 'index.html') || showcase) return;
+    if (!hero || !isHome || showcase) return;
 
     let memeIdx = 0;
     const charIdx = { twotime: 0, azure: 0 };
@@ -64,7 +65,7 @@
       '<div class="anniversary-inner">' +
         '<div class="anniversary-copy">' +
           '<div class="anniversary-head">' +
-            '<img class="anniv-spawn-emblem" src="assets/forsaken-spawn.webp?v=hd" alt="" width="34" height="34" aria-hidden="true">' +
+            '<img class="anniv-spawn-emblem" src="/HMZLauncher/assets/forsaken-spawn.webp?v=hd" alt="" width="34" height="34" aria-hidden="true">' +
             '<p class="anniversary-date">25 Aralık · 25 Ocak · GLORY TO THE SPAWN</p>' +
           '</div>' +
           '<h2 id="anniversary-title">Forsaken Yıl Dönümü Etkinliği</h2>' +
@@ -82,11 +83,11 @@
         '</div>' +
         '<div class="anniversary-art">' +
           '<button type="button" class="anniv-portrait-card" data-character="twotime" aria-label="Two Time karakter notunu göster">' +
-            '<img src="assets/intro/two-time-portrait.webp" alt="Two Time">' +
+            '<img src="/HMZLauncher/assets/intro/two-time-portrait.webp" alt="Two Time">' +
             '<span class="anniv-portrait-label"><span>Two Time</span><small>Nightshade · Lore</small></span>' +
           '</button>' +
           '<button type="button" class="anniv-portrait-card" data-character="azure" aria-label="Azure karakter notunu göster">' +
-            '<img src="assets/intro/azure-event.webp" alt="Azure">' +
+            '<img src="/HMZLauncher/assets/intro/azure-event.webp" alt="Azure">' +
             '<span class="anniv-portrait-label"><span>Azure</span><small>Azurewrath · Lore</small></span>' +
           '</button>' +
         '</div>' +

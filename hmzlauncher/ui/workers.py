@@ -32,7 +32,7 @@ from hmzlauncher.core.versions import (
     get_mod_loader_mc_versions,
     install_modded_version,
     install_vanilla_version,
-    update_modded_version,
+    perform_modded_version_update,
 )
 
 
@@ -228,6 +228,7 @@ class UpdateModdedWorker(QThread):
     progress_changed = pyqtSignal(int, int)
     log_line = pyqtSignal(str)
     finished_update = pyqtSignal(str, str, bool)  # new_id, old_id, removed_old
+    already_up_to_date = pyqtSignal(str, str)  # current_version_id, message
     failed = pyqtSignal(str)
 
     def __init__(
@@ -267,7 +268,7 @@ class UpdateModdedWorker(QThread):
             self.log_line.emit(
                 f"[Güncelleme] Başlatılıyor -> Eski: {self.old_version_id} | Hedef MC: {self.target_mc_version}"
             )
-            new_id, removed = update_modded_version(
+            outcome = perform_modded_version_update(
                 old_version_id=self.old_version_id,
                 target_mc_version=self.target_mc_version,
                 game_dir=self.game_dir,
@@ -276,10 +277,14 @@ class UpdateModdedWorker(QThread):
                 set_progress=self._on_progress,
                 set_max=self._on_max,
             )
-            if removed:
-                self.log_line.emit(f"[Güncelleme] Eski sürüm kaldırıldı: {self.old_version_id}")
-            self.log_line.emit(f"[Güncelleme] Yeni sürüm hazır: {new_id}")
-            self.finished_update.emit(new_id, self.old_version_id, removed)
+            if outcome.updated:
+                if outcome.removed_old:
+                    self.log_line.emit(f"[Güncelleme] Eski sürüm kaldırıldı: {outcome.old_version_id}")
+                self.log_line.emit(f"[Güncelleme] Yeni sürüm hazır: {outcome.version_id}")
+                self.finished_update.emit(outcome.version_id, outcome.old_version_id, outcome.removed_old)
+            else:
+                self.log_line.emit(f"[Güncelleme] Zaten güncel: {outcome.version_id}")
+                self.already_up_to_date.emit(outcome.version_id, outcome.message)
         except Exception as exc:
             self.log_line.emit(f"[HATA] Modlu sürüm güncellenemedi: {exc}")
             self.log_line.emit(traceback.format_exc().rstrip())

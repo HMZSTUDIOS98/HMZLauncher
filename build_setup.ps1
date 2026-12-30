@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
-$AppVersion = "NT-5.1-alpha-A113"
+$AppVersion = "NT-5.1-alpha-A114"
 $DistAppDir = Join-Path $Root "dist\HMZLauncher"
 $ExePath = Join-Path $DistAppDir "HMZLauncher.exe"
 $InstallerScript = Join-Path $Root "installer\hmzlauncher.iss"

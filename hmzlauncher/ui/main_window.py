@@ -1411,9 +1411,14 @@ class MainWindow(QMainWindow):
         if meta["loader_id"] != loader_id:
             return
         self.upd_target_mc_combo.clear()
-        for v in mc_versions:
+        default_idx = 0
+        for idx, v in enumerate(mc_versions):
             suffix = " (Mevcut)" if v == current_mc else ""
             self.upd_target_mc_combo.addItem(f"Minecraft {v}{suffix}", v)
+            if current_mc and v == current_mc:
+                default_idx = idx
+        if mc_versions:
+            self.upd_target_mc_combo.setCurrentIndex(default_idx)
         self.upd_mod_btn.setEnabled(bool(mc_versions))
 
     def _start_update_modded_version(self) -> None:
@@ -1445,7 +1450,9 @@ class MainWindow(QMainWindow):
         self._update_worker.progress_changed.connect(self._on_progress_update)
         self._update_worker.log_line.connect(self._log)
         self._update_worker.finished_update.connect(self._on_update_done)
+        self._update_worker.already_up_to_date.connect(self._on_update_up_to_date)
         self._update_worker.failed.connect(self._on_update_failed)
+        self._update_worker.finished.connect(self._update_play_button_label)
         self._track_worker(self._update_worker)
         if self.auto_open_console_chk.isChecked():
             self._switch_left_page(3)
@@ -1463,6 +1470,18 @@ class MainWindow(QMainWindow):
         self.status_label.setText(msg)
         self._refresh_versions()
         QMessageBox.information(self, APP_NAME, msg)
+
+    def _on_update_up_to_date(self, version_id: str, message: str) -> None:
+        self.play_btn.setEnabled(True)
+        self.install_selected_btn.setEnabled(True)
+        self.install_mod_btn.setEnabled(True)
+        self.upd_mod_btn.setEnabled(True)
+        self._update_play_button_label()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.status_label.setText(message)
+        self.mod_install_status.setText(message)
+        QMessageBox.information(self, APP_NAME, message)
 
     def _on_update_failed(self, err: str) -> None:
         self.play_btn.setEnabled(True)
@@ -1521,8 +1540,10 @@ class MainWindow(QMainWindow):
         self._start_install_worker(str(mc_ver), loader_id=str(loader_id))
 
     def _start_install_worker(self, version_id: str, loader_id: str = "") -> None:
-        if self._install_worker is not None and self._install_worker.isRunning():
-            QMessageBox.warning(self, APP_NAME, "Şu anda başka bir kurulum devam ediyor.")
+        if (self._install_worker is not None and self._install_worker.isRunning()) or (
+            self._update_worker is not None and self._update_worker.isRunning()
+        ):
+            QMessageBox.warning(self, APP_NAME, "Şu anda başka bir kurulum/güncelleme devam ediyor.")
             return
 
         self.play_btn.setEnabled(False)

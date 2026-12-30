@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 import requests
 
-from hmzlauncher import APP_NAME, APP_VERSION
+from hmzlauncher import APP_BUILD, APP_NAME, APP_VERSION
 from hmzlauncher.core.config import get_default_app_dir
 
 
@@ -39,30 +39,119 @@ class UpdateInfo:
     is_prerelease: bool = False
 
 
-def parse_version_tuple(version_str: str) -> tuple[int, int, int, int, int]:
-    """Parse version like 'NT v5.1-alpha', 'v5.1-alpha', '6.1', '1.0.0' into a comparable tuple."""
-    clean = re.sub(r"^(?:NT[\s\-_]*)?[vV]?", "", version_str.strip(), flags=re.IGNORECASE)
-    m = re.match(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-.]?(alpha|beta|rc)\.?(\d*))?", clean, re.IGNORECASE)
-    if not m:
-        return (0, 0, 0, 0, 0)
-    major = int(m.group(1) or 0)
-    minor = int(m.group(2) or 0)
-    patch = int(m.group(3) or 0)
-    channel = (m.group(4) or "").lower()
-    channel_num = int(m.group(5) or 0) if m.group(5) else 0
-    return (major, minor, patch, _CHANNEL_RANK.get(channel, 4), channel_num)
+_PREFIX_RE = re.compile(
+    r"^(?:HMZLauncher[\s\-_]*)?(?:NT[\s\-_]*)?(?:[vV](?=\d))?",
+    re.IGNORECASE,
+)
+_VERSION_CORE_RE = re.compile(
+    r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-.]?(alpha|beta|rc)(?:\.?(\d+))?)?",
+    re.IGNORECASE,
+)
+_BUILD_RE = re.compile(r"\b(?:build[\s:\-_]+)?([A-Za-z])(\d+)\b", re.IGNORECASE)
 
 
-def is_newer_version(remote_version: str, current_version: str = APP_VERSION) -> bool:
-    """Return True if remote_version is strictly newer than current_version."""
-    return parse_version_tuple(remote_version) > parse_version_tuple(current_version)
+def _extract_build_str(text: str) -> str:
+    """Extract normalized build identifier like 'A114' from a tag, version, or release title."""
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    clean = _PREFIX_RE.sub("", s)
+    m = _VERSION_CORE_RE.match(clean)
+    remainder = clean[m.end():] if m else clean
+    bm = _BUILD_RE.search(remainder)
+    if not bm:
+        return ""
+    return f"{bm.group(1).upper()}{bm.group(2)}"
 
 
-def check_for_updates(current_version: str = APP_VERSION) -> tuple[UpdateInfo | None, str]:
+def parse_version_tuple(version_str: str) -> tuple[int, int, int, int, int, int, int]:
+    """Parse version like 'NT-v5.1-alpha-A114', 'NT v5.1-alpha (Build A114)', '6.1' into a 7-tuple."""
+    s = str(version_str or "").strip()
+    if not s:
+        return (0, 0, 0, 0, 0, 0, 0)
+    clean = _PREFIX_RE.sub("", s)
+    m = _VERSION_CORE_RE.match(clean)
+    if m:
+        major = int(m.group(1) or 0)
+        minor = int(m.group(2) or 0)
+        patch = int(m.group(3) or 0)
+        channel = (m.group(4) or "").lower()
+        channel_num = int(m.group(5) or 0) if m.group(5) else 0
+        core = (major, minor, patch, _CHANNEL_RANK.get(channel, 4), channel_num)
+        remainder = clean[m.end():]
+    else:
+        core = (0, 0, 0, 0, 0)
+        remainder = clean
+
+    bm = _BUILD_RE.search(remainder)
+    if bm:
+        build_letter_ord = ord(bm.group(1).upper())
+        build_num = int(bm.group(2))
+    else:
+        build_letter_ord = 0
+        build_num = 0
+
+    return (*core, build_letter_ord, build_num)
+
+
+def is_newer_version(
+    remote_version: str,
+    current_version: str = APP_VERSION,
+    current_build: str = APP_BUILD,
+    remote_build: str = "",
+) -> bool:
+    """Return True if remote_version (with optional remote_build) is strictly newer than current_version/current_build."""
+    remote_build_clean = str(remote_build or "").strip()
+    current_build_clean = str(current_build or "").strip()
+
+    effective_remote = (
+        remote_version
+        if _extract_build_str(remote_version) or not remote_build_clean
+        else f"{remote_version} {remote_build_clean}"
+    )
+    effective_current = (
+        current_version
+        if _extract_build_str(current_version) or not current_build_clean
+        else f"{current_version} {current_build_clean}"
+    )
+    return parse_version_tuple(effective_remote) > parse_version_tuple(effective_current)
+
+
+def _format_current_label(current_version: str, current_build: str) -> str:
+    build_clean = str(current_build or "").strip()
+    if build_clean and not _extract_build_str(current_version):
+        return f"{current_version} (Build {build_clean})"
+    return current_version
+
+
+def _release_version_and_build(release: dict[str, Any]) -> tuple[str, str, str]:
+    tag = str(release.get("tag_name") or "").strip()
+    rel_name = str(release.get("name") or "").strip()
+    build = _extract_build_str(tag) or _extract_build_str(rel_name)
+    ver_source = tag if parse_version_tuple(tag)[:5] != (0, 0, 0, 0, 0) else (rel_name or tag)
+    return ver_source, build, tag
+
+
+def _release_sort_key(release: dict[str, Any]) -> tuple[int, int, int, int, int, int, int]:
+    ver_source, build, _ = _release_version_and_build(release)
+    effective = (
+        ver_source
+        if _extract_build_str(ver_source) or not build
+        else f"{ver_source} {build}"
+    )
+    return parse_version_tuple(effective)
+
+
+def check_for_updates(
+    current_version: str = APP_VERSION,
+    current_build: str = APP_BUILD,
+) -> tuple[UpdateInfo | None, str]:
     """Check GitHub Releases for a newer HMZLauncher version.
 
     Returns (UpdateInfo | None, status_message).
     """
+    current_label = _format_current_label(current_version, current_build)
+
     try:
         resp = requests.get(
             GITHUB_RELEASES_API,
@@ -76,26 +165,32 @@ def check_for_updates(current_version: str = APP_VERSION) -> tuple[UpdateInfo | 
         return None, f"Güncelleme sunucusuna ulaşılamadı: {exc}"
 
     if resp.status_code == 404:
-        return None, f"Güncel sürüm kullanıyorsunuz ({current_version} — henüz GitHub yayını yok)."
+        return None, f"Güncel sürüm kullanıyorsunuz ({current_label} — henüz GitHub yayını yok)."
     if not resp.ok:
         return None, f"GitHub API yanıt hatası (HTTP {resp.status_code})."
 
     releases: list[dict[str, Any]] = resp.json()
     if not isinstance(releases, list) or not releases:
-        return None, f"Güncel sürüm kullanıyorsunuz ({current_version})."
+        return None, f"Güncel sürüm kullanıyorsunuz ({current_label})."
 
     # Find the newest non-draft release (including Alpha pre-releases)
     valid = [r for r in releases if not r.get("draft")]
     if not valid:
-        return None, f"Güncel sürüm kullanıyorsunuz ({current_version})."
+        return None, f"Güncel sürüm kullanıyorsunuz ({current_label})."
 
-    valid.sort(key=lambda r: parse_version_tuple(str(r.get("tag_name", ""))), reverse=True)
+    valid.sort(key=_release_sort_key, reverse=True)
     latest = valid[0]
-    tag = str(latest.get("tag_name", "")).strip()
-    clean_ver = tag.lstrip("vV")
+    ver_source, build, tag = _release_version_and_build(latest)
+    rel_name = str(latest.get("name") or "").strip()
 
-    if not is_newer_version(clean_ver, current_version):
-        return None, f"HMZLauncher güncel ({current_version})."
+    if not is_newer_version(ver_source, current_version, current_build=current_build, remote_build=build):
+        return None, f"HMZLauncher güncel ({current_label})."
+
+    base_ver = (tag or rel_name).lstrip("vV")
+    if build and not _extract_build_str(base_ver):
+        clean_ver = f"{base_ver}-{build}"
+    else:
+        clean_ver = base_ver
 
     installer_url = ""
     installer_name = ""
@@ -112,7 +207,7 @@ def check_for_updates(current_version: str = APP_VERSION) -> tuple[UpdateInfo | 
     info = UpdateInfo(
         version=clean_ver,
         tag_name=tag,
-        title=str(latest.get("name") or f"{APP_NAME} {tag}"),
+        title=str(rel_name or f"{APP_NAME} {tag}"),
         notes=str(latest.get("body") or "Yeni sürüm yayınlandı.").strip(),
         html_url=str(latest.get("html_url") or GITHUB_RELEASES_WEB),
         installer_url=installer_url,

@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -28,7 +29,54 @@ MOD_LOADER_DISPLAY = {
     "quilt": "Quilt",
 }
 
+LOADER_SOURCE_URLS = {
+    "optifine": OPTIFINE_LIST_URL,
+    "fabric": "https://meta.fabricmc.net/v2/versions/loader",
+    "quilt": "https://meta.quiltmc.org/v3/versions/loader",
+    "forge": "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml",
+    "neoforge": "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge",
+}
+
+_MLL_EXCEPTIONS: tuple[type[BaseException], ...] = tuple(
+    exc
+    for exc in (getattr(mll.exceptions, name) for name in dir(mll.exceptions))
+    if isinstance(exc, type) and issubclass(exc, BaseException)
+)
+
+_PRERELEASE_SUFFIX_RE = re.compile(
+    r"^(.*?)[-_]((?:alpha|beta|rc|pre).*)$",
+    re.IGNORECASE,
+)
+
 _optifine_cache: list[dict[str, Any]] | None = None
+
+
+@dataclass
+class ModUpdateCheckResult:
+    """Result of checking a loader's official/default source for an update."""
+
+    old_version_id: str
+    loader_id: str
+    current_mc_version: str
+    target_mc_version: str
+    current_loader_version: str
+    latest_loader_version: str
+    latest_version_id: str
+    update_available: bool
+    source: str
+    reason: str = ""
+
+
+@dataclass
+class ModUpdateOutcome:
+    """Outcome of performing (or skipping when up to date) a modded version update."""
+
+    updated: bool
+    version_id: str
+    old_version_id: str
+    removed_old: bool
+    check: ModUpdateCheckResult
+    message: str = ""
 
 
 @dataclass
@@ -191,6 +239,51 @@ def _mc_version_sort_key(ver: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
+def _tokenize_version_segment(text: str) -> tuple[tuple[int, int, str], ...]:
+    tokens: list[tuple[int, int, str]] = []
+    for part in re.split(r"[._-]+", text.strip()):
+        if not part:
+            continue
+        for chunk in re.findall(r"\d+|[a-zA-Z]+", part):
+            if chunk.isdigit():
+                tokens.append((0, int(chunk), ""))
+            else:
+                tokens.append((1, 0, chunk.lower()))
+    return tuple(tokens)
+
+
+def _loader_version_sort_key(
+    ver: str,
+) -> tuple[tuple[tuple[int, int, str], ...], int, tuple[tuple[int, int, str], ...]]:
+    """Return a pure-Python sort key where final releases (1) outrank prereleases (0)."""
+    clean = str(ver).strip()
+    match = _PRERELEASE_SUFFIX_RE.match(clean)
+    if match:
+        base = match.group(1)
+        pre = match.group(2)
+        is_final = 0
+    else:
+        base = clean
+        pre = ""
+        is_final = 1
+    return (
+        _tokenize_version_segment(base),
+        is_final,
+        _tokenize_version_segment(pre) if pre else (),
+    )
+
+
+def _compare_loader_versions(a: str, b: str) -> int:
+    """Compare two mod loader version strings (-1 if a < b, 0 if equal, 1 if a > b)."""
+    ka = _loader_version_sort_key(a)
+    kb = _loader_version_sort_key(b)
+    if ka > kb:
+        return 1
+    if ka < kb:
+        return -1
+    return 0
+
+
 def get_mod_loader_mc_versions(loader_id: str, stable_only: bool = True) -> list[str]:
     """Return Minecraft versions supported by the chosen mod loader or OptiFine."""
     if loader_id == "optifine":
@@ -223,6 +316,113 @@ def get_mod_loader_versions(loader_id: str, mc_version: str, stable_only: bool =
     return list(loader.get_loader_versions(mc_version, stable_only))
 
 
+def get_latest_mod_loader_version(
+    loader_id: str,
+    mc_version: str,
+    *,
+    stable_only: bool = True,
+    force_refresh: bool = True,
+) -> tuple[str, str]:
+    """Query loader's official/default source and return (latest_loader_version, expected_installed_version_id)."""
+    clean_loader = (loader_id or "").strip().lower()
+    clean_mc = (mc_version or "").strip()
+    if not clean_loader:
+        raise RuntimeError("Mod yükleyici kimliği belirtilmedi.")
+    if not clean_mc:
+        raise RuntimeError("Hedef Minecraft sürümü belirtilmedi.")
+
+    display = MOD_LOADER_DISPLAY.get(clean_loader, clean_loader)
+
+    if clean_loader == "optifine":
+        try:
+            catalog = _fetch_optifine_catalog(force_refresh=force_refresh)
+            matches = [
+                item for item in catalog if str(item.get("mcversion", "")).strip() == clean_mc
+            ]
+            if not matches:
+                raise RuntimeError(f"Minecraft {clean_mc} için OptiFine sürümü bulunamadı.")
+
+            if stable_only:
+                stable_matches = [
+                    m for m in matches if "pre" not in str(m.get("patch", "")).lower()
+                ]
+                pool = stable_matches if stable_matches else matches
+            else:
+                pool = matches
+
+            chosen = max(
+                pool,
+                key=lambda m: _loader_version_sort_key(
+                    f"{m.get('type', '')}_{m.get('patch', '')}"
+                ),
+            )
+            otype = str(chosen.get("type", "")).strip()
+            patch = str(chosen.get("patch", "")).strip()
+            if not otype or not patch:
+                raise RuntimeError(f"Minecraft {clean_mc} için geçersiz OptiFine sürüm verisi.")
+            latest_loader_ver = f"{otype}_{patch}"
+            expected_id = f"{clean_mc}-OptiFine_{otype}_{patch}"
+            return latest_loader_ver, expected_id
+        except RuntimeError:
+            raise
+        except (
+            requests.RequestException,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            OSError,
+        ) as exc:
+            raise RuntimeError(
+                f"OptiFine sürüm listesi alınamadı ({clean_mc}): {exc}"
+            ) from exc
+
+    if force_refresh:
+        cache = getattr(getattr(mll, "_helper", None), "_requests_response_cache", None)
+        if cache is not None and callable(getattr(cache, "clear", None)):
+            cache.clear()
+
+    try:
+        try:
+            loader = mll.mod_loader.get_mod_loader(clean_loader)
+        except Exception as exc:
+            raise RuntimeError(f"Desteklenmeyen mod yükleyici: '{loader_id}' ({exc})") from exc
+
+        is_supported_fn = getattr(loader, "is_minecraft_version_supported", None)
+        if callable(is_supported_fn) and not is_supported_fn(clean_mc):
+            raise RuntimeError(f"{display}, Minecraft {clean_mc} sürümünü desteklemiyor.")
+
+        versions = list(loader.get_loader_versions(clean_mc, stable_only))
+        if not versions and stable_only:
+            versions = list(loader.get_loader_versions(clean_mc, False))
+
+        if not versions:
+            raise RuntimeError(f"Minecraft {clean_mc} için {display} sürümü bulunamadı.")
+
+        latest_loader_ver = str(
+            max(versions, key=lambda v: _loader_version_sort_key(str(v)))
+        ).strip()
+        if not latest_loader_ver:
+            raise RuntimeError(f"Minecraft {clean_mc} için geçersiz {display} sürümü döndü.")
+
+        expected_id = str(loader.get_installed_version(clean_mc, latest_loader_ver)).strip()
+        return latest_loader_ver, expected_id
+    except RuntimeError:
+        raise
+    except (
+        requests.RequestException,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+        OSError,
+        *_MLL_EXCEPTIONS,
+    ) as exc:
+        raise RuntimeError(
+            f"{display} sürüm bilgisi alınamadı ({clean_mc}): {exc}"
+        ) from exc
+
+
 def install_vanilla_version(
     version_id: str,
     game_dir: str,
@@ -243,7 +443,23 @@ def install_vanilla_version(
     return version_id
 
 
-def _sync_optifine_from_default_minecraft(game_dir: str, mc_version: str) -> str | None:
+def _version_dir_mtime(ver_dir: Path) -> float:
+    mtime = ver_dir.stat().st_mtime
+    ver_json = ver_dir / f"{ver_dir.name}.json"
+    if ver_json.exists():
+        try:
+            mtime = max(mtime, ver_json.stat().st_mtime)
+        except OSError:
+            pass
+    return mtime
+
+
+def _sync_optifine_from_default_minecraft(
+    game_dir: str,
+    mc_version: str,
+    expected_id: str | None = None,
+    min_mtime: float | None = None,
+) -> str | None:
     """If the user installed OptiFine into %APPDATA%/.minecraft, copy its version & library into game_dir."""
     appdata = os.environ.get("APPDATA")
     if not appdata:
@@ -261,10 +477,14 @@ def _sync_optifine_from_default_minecraft(game_dir: str, mc_version: str) -> str
         d for d in default_versions.iterdir()
         if d.is_dir() and "optifine" in d.name.lower() and d.name.startswith(mc_version)
     ]
+    if expected_id:
+        candidates = [d for d in candidates if d.name == expected_id]
+    if min_mtime is not None:
+        candidates = [d for d in candidates if _version_dir_mtime(d) >= min_mtime]
     if not candidates:
         return None
 
-    candidates.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+    candidates.sort(key=_version_dir_mtime, reverse=True)
     chosen = candidates[0]
 
     dst_ver = target_mc / "versions" / chosen.name
@@ -287,6 +507,7 @@ def install_optifine_version(
     set_status: Callable[[str], None] | None = None,
     set_progress: Callable[[int], None] | None = None,
     set_max: Callable[[int], None] | None = None,
+    loader_version: str | None = None,
 ) -> str:
     """Install base Vanilla MC, download OptiFine installer, and install it into game_dir."""
     ensure_launcher_profiles(game_dir)
@@ -308,11 +529,32 @@ def install_optifine_version(
     if not matches:
         raise RuntimeError(f"Minecraft {mc_version} için OptiFine sürümü bulunamadı.")
 
-    # Prefer latest non-preview build if available
-    stable_matches = [m for m in matches if "pre" not in str(m.get("patch", "")).lower()]
-    chosen = stable_matches[-1] if stable_matches else matches[-1]
+    if loader_version:
+        target_lv = loader_version.strip()
+        exact = [
+            m
+            for m in matches
+            if f"{m.get('type', '')}_{m.get('patch', '')}" == target_lv
+        ]
+        if not exact:
+            raise RuntimeError(
+                f"Minecraft {mc_version} için OptiFine '{loader_version}' sürümü bulunamadı."
+            )
+        chosen = exact[0]
+    else:
+        # Prefer latest non-preview build if available
+        stable_matches = [m for m in matches if "pre" not in str(m.get("patch", "")).lower()]
+        pool = stable_matches if stable_matches else matches
+        chosen = max(
+            pool,
+            key=lambda m: _loader_version_sort_key(
+                f"{m.get('type', '')}_{m.get('patch', '')}"
+            ),
+        )
+
     otype = str(chosen["type"])
     patch = str(chosen["patch"])
+    expected_id = f"{mc_version}-OptiFine_{otype}_{patch}"
     raw_filename = str(chosen.get("filename") or f"OptiFine_{mc_version}_{otype}_{patch}.jar")
     filename = Path(raw_filename).name
     if not filename or filename in (".", ".."):
@@ -348,22 +590,43 @@ def install_optifine_version(
     if set_status:
         set_status(f"OptiFine kurulum penceresi açıldı — Klasör: {game_dir}")
 
+    install_start = time.time()
     subprocess.run([java_exe, "-jar", str(jar_path)], check=False)
 
     after_ids = {v["id"] for v in mll.utils.get_installed_versions(game_dir)}
     new_optifine = [vid for vid in (after_ids - before_ids) if "optifine" in vid.lower()]
-    if new_optifine:
-        return new_optifine[0]
+    if loader_version:
+        if expected_id in new_optifine:
+            return expected_id
+    elif new_optifine:
+        matching_new = [vid for vid in new_optifine if vid.startswith(mc_version)]
+        return matching_new[0] if matching_new else new_optifine[0]
 
-    # Check if user installed to default .minecraft and sync automatically
-    synced = _sync_optifine_from_default_minecraft(game_dir, mc_version)
+    # Check if re-installed/updated into an existing OptiFine folder name
+    if loader_version:
+        existing_candidates = [expected_id] if expected_id in after_ids else []
+    else:
+        existing_candidates = [
+            vid for vid in after_ids if "optifine" in vid.lower() and vid.startswith(mc_version)
+        ]
+    for vid in existing_candidates:
+        ver_json = Path(game_dir) / "versions" / vid / f"{vid}.json"
+        if ver_json.exists():
+            try:
+                if ver_json.stat().st_mtime >= install_start:
+                    return vid
+            except OSError:
+                pass
+
+    # Check if user installed to default .minecraft and sync automatically (only fresh/matching builds)
+    synced = _sync_optifine_from_default_minecraft(
+        game_dir,
+        mc_version,
+        expected_id=expected_id,
+        min_mtime=install_start,
+    )
     if synced:
         return synced
-
-    # Check if already existed in game_dir
-    existing = [vid for vid in after_ids if "optifine" in vid.lower() and vid.startswith(mc_version)]
-    if existing:
-        return existing[0]
 
     raise RuntimeError(
         f"OptiFine kurulumu algılanamadı. Kurulum penceresinde klasör olarak '{game_dir}' seçip Install'a tıklayın."
@@ -390,6 +653,7 @@ def install_modded_version(
             set_status=set_status,
             set_progress=set_progress,
             set_max=set_max,
+            loader_version=loader_version,
         )
 
     callback: mll.types.CallbackDict = {}
@@ -411,8 +675,37 @@ def install_modded_version(
     return installed_id
 
 
+def _extract_loader_version(version_id: str, loader_id: str, mc_version: str) -> str:
+    if not loader_id:
+        return ""
+    if loader_id in ("fabric", "quilt"):
+        prefix = f"{loader_id}-loader-"
+        if version_id.lower().startswith(prefix):
+            rest = version_id[len(prefix):]
+            suffix = f"-{mc_version}"
+            if mc_version and rest.endswith(suffix):
+                return rest[:-len(suffix)]
+            return rest
+    elif loader_id == "forge":
+        m = re.search(r"forge[-_]?(.+)$", version_id, re.IGNORECASE)
+        if m:
+            lv = m.group(1)
+            if mc_version and lv.startswith(f"{mc_version}-"):
+                lv = lv[len(mc_version) + 1:]
+            return lv
+    elif loader_id == "neoforge":
+        m = re.search(r"neoforge-(.+)$", version_id, re.IGNORECASE)
+        if m:
+            return m.group(1)
+    elif loader_id == "optifine":
+        m = re.search(r"optifine_(.+)$", version_id, re.IGNORECASE)
+        if m:
+            return m.group(1)
+    return ""
+
+
 def get_installed_version_meta(game_dir: str, version_id: str) -> dict[str, str]:
-    """Return loader_id and base Minecraft version (inheritsFrom) for an installed version."""
+    """Return loader_id, base Minecraft version (inheritsFrom), and loader_version for an installed version."""
     loader_id = _detect_mod_loader_from_id(version_id)
     base_mc = ""
     json_path = Path(game_dir) / "versions" / version_id / f"{version_id}.json"
@@ -423,11 +716,33 @@ def get_installed_version_meta(game_dir: str, version_id: str) -> dict[str, str]
         except Exception:
             pass
     if not base_mc:
-        matches = re.findall(r"(\d+\.\d+(?:\.\d+)?)", version_id)
-        if matches:
-            mc_like = [m for m in matches if not m.startswith("0.")]
-            base_mc = mc_like[-1] if mc_like else matches[-1]
-    return {"id": version_id, "loader_id": loader_id, "mc_version": base_mc}
+        if loader_id == "neoforge":
+            has_1x_prefix = re.search(r"(?<!\d)(1\.\d+(?:\.\d+)?)(?!\d)", version_id)
+            if has_1x_prefix:
+                base_mc = has_1x_prefix.group(1)
+            else:
+                neo_m = re.search(r"neoforge-(\d+)\.(\d+)", version_id, re.IGNORECASE)
+                if neo_m:
+                    major = int(neo_m.group(1))
+                    minor = int(neo_m.group(2))
+                    if major >= 20:
+                        base_mc = f"1.{major}" if minor == 0 else f"1.{major}.{minor}"
+        if not base_mc:
+            matches_1x = re.findall(r"(?<!\d)(1\.\d+(?:\.\d+)?)(?!\d)", version_id)
+            if matches_1x:
+                base_mc = matches_1x[0] if loader_id in ("forge", "optifine", "neoforge") else matches_1x[-1]
+            else:
+                matches = re.findall(r"(\d+\.\d+(?:\.\d+)?)", version_id)
+                if matches:
+                    mc_like = [m for m in matches if not m.startswith("0.")]
+                    base_mc = mc_like[-1] if mc_like else matches[-1]
+    loader_version = _extract_loader_version(version_id, loader_id, base_mc)
+    return {
+        "id": version_id,
+        "loader_id": loader_id,
+        "mc_version": base_mc,
+        "loader_version": loader_version,
+    }
 
 
 def remove_installed_version(game_dir: str, version_id: str) -> bool:
@@ -447,7 +762,81 @@ def remove_installed_version(game_dir: str, version_id: str) -> bool:
     return False
 
 
-def update_modded_version(
+def check_modded_version_update(
+    old_version_id: str,
+    target_mc_version: str,
+    game_dir: str,
+    *,
+    force_refresh: bool = True,
+) -> ModUpdateCheckResult:
+    """Query the loader's official/default source and check whether a newer modded version is available."""
+    meta = get_installed_version_meta(game_dir, old_version_id)
+    loader_id = meta.get("loader_id", "").strip()
+    if not loader_id:
+        raise RuntimeError(f"'{old_version_id}' modlu bir sürüm olarak algılanamadı.")
+
+    current_mc_version = meta.get("mc_version", "").strip()
+    current_loader_version = meta.get("loader_version", "").strip()
+    mc_ver = (target_mc_version or "").strip() or current_mc_version
+    if not mc_ver:
+        raise RuntimeError("Hedef Minecraft sürümü belirlenemedi.")
+
+    latest_loader_version, latest_version_id = get_latest_mod_loader_version(
+        loader_id,
+        mc_ver,
+        stable_only=True,
+        force_refresh=force_refresh,
+    )
+
+    try:
+        installed_ids = {
+            str(v.get("id", ""))
+            for v in mll.utils.get_installed_versions(game_dir)
+            if v.get("id")
+        }
+    except Exception:
+        installed_ids = set()
+
+    if mc_ver == current_mc_version:
+        if latest_version_id == old_version_id:
+            update_available = False
+            reason = "already_up_to_date"
+        elif (
+            current_loader_version
+            and _compare_loader_versions(latest_loader_version, current_loader_version) <= 0
+        ):
+            update_available = False
+            reason = "already_up_to_date"
+        elif latest_version_id in installed_ids:
+            update_available = False
+            reason = "latest_already_installed"
+        else:
+            update_available = True
+            reason = "newer_loader_available"
+    else:
+        if latest_version_id == old_version_id or latest_version_id in installed_ids:
+            update_available = False
+            reason = "latest_already_installed"
+        else:
+            update_available = True
+            reason = "target_mc_changed"
+
+    source = LOADER_SOURCE_URLS.get(loader_id, f"mll:{loader_id}")
+    return ModUpdateCheckResult(
+        old_version_id=old_version_id,
+        loader_id=loader_id,
+        current_mc_version=current_mc_version,
+        target_mc_version=mc_ver,
+        current_loader_version=current_loader_version,
+        latest_loader_version=latest_loader_version,
+        latest_version_id=latest_version_id,
+        update_available=update_available,
+        source=source,
+        reason=reason,
+    )
+
+
+def perform_modded_version_update(
     old_version_id: str,
     target_mc_version: str,
     game_dir: str,
@@ -455,24 +844,44 @@ def update_modded_version(
     set_status: Callable[[str], None] | None = None,
     set_progress: Callable[[int], None] | None = None,
     set_max: Callable[[int], None] | None = None,
-) -> tuple[str, bool]:
-    """Install the updated modded version first, then remove old_version_id if different."""
-    meta = get_installed_version_meta(game_dir, old_version_id)
-    loader_id = meta["loader_id"]
-    if not loader_id:
-        raise RuntimeError(f"'{old_version_id}' modlu bir sürüm olarak algılanamadı.")
+    *,
+    force_refresh: bool = True,
+) -> ModUpdateOutcome:
+    """Check official/default source first; install and remove old version only if a newer version exists."""
+    if set_status:
+        set_status("Sürüm güncelliği denetleniyor...")
 
-    mc_ver = target_mc_version.strip() or meta["mc_version"]
-    if not mc_ver:
-        raise RuntimeError("Hedef Minecraft sürümü belirlenemedi.")
+    check = check_modded_version_update(
+        old_version_id=old_version_id,
+        target_mc_version=target_mc_version,
+        game_dir=game_dir,
+        force_refresh=force_refresh,
+    )
+    display = MOD_LOADER_DISPLAY.get(check.loader_id, check.loader_id)
+
+    if not check.update_available:
+        msg = f"{display} zaten güncel ({check.latest_version_id})."
+        if set_status:
+            set_status(msg)
+        return ModUpdateOutcome(
+            updated=False,
+            version_id=old_version_id,
+            old_version_id=old_version_id,
+            removed_old=False,
+            check=check,
+            message=msg,
+        )
 
     if set_status:
-        set_status(f"{MOD_LOADER_DISPLAY.get(loader_id, loader_id)} güncelleniyor ({mc_ver})...")
+        set_status(
+            f"{display} güncelleniyor ({check.target_mc_version} -> {check.latest_loader_version})..."
+        )
 
     new_version_id = install_modded_version(
-        loader_id=loader_id,
-        mc_version=mc_ver,
+        loader_id=check.loader_id,
+        mc_version=check.target_mc_version,
         game_dir=game_dir,
+        loader_version=check.latest_loader_version,
         java_path=java_path,
         set_status=set_status,
         set_progress=set_progress,
@@ -485,4 +894,34 @@ def update_modded_version(
             set_status(f"Eski sürüm kaldırılıyor: {old_version_id}")
         removed_old = remove_installed_version(game_dir, old_version_id)
 
-    return new_version_id, removed_old
+    msg = f"{display} güncellendi: {new_version_id}"
+    return ModUpdateOutcome(
+        updated=True,
+        version_id=new_version_id,
+        old_version_id=old_version_id,
+        removed_old=removed_old,
+        check=check,
+        message=msg,
+    )
+
+
+def update_modded_version(
+    old_version_id: str,
+    target_mc_version: str,
+    game_dir: str,
+    java_path: str | None = None,
+    set_status: Callable[[str], None] | None = None,
+    set_progress: Callable[[int], None] | None = None,
+    set_max: Callable[[int], None] | None = None,
+) -> tuple[str, bool]:
+    """Check official/default source first; install the updated modded version and remove old_version_id if different."""
+    outcome = perform_modded_version_update(
+        old_version_id=old_version_id,
+        target_mc_version=target_mc_version,
+        game_dir=game_dir,
+        java_path=java_path,
+        set_status=set_status,
+        set_progress=set_progress,
+        set_max=set_max,
+    )
+    return outcome.version_id, outcome.removed_old

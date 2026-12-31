@@ -26,6 +26,7 @@
   const releasesUrl = project => `https://github.com/${owner}/${project}/releases`;
   const installer = release => (release.assets || []).find(a => /\.exe$/i.test(a.name) && /setup|install/i.test(a.name))
     || (release.assets || []).find(a => /\.exe$/i.test(a.name));
+  const apkAsset = release => (release.assets || []).find(a => /\.apk$/i.test(a.name));
   async function load(project) {
     const key = 'hmz-releases-v1:' + project;
     let cached;
@@ -47,7 +48,9 @@
   function actions(release) {
     const box = el('div', 'release-actions actions');
     const asset = installer(release);
-    if (asset) box.append(link('Kurulumu indir ↗', asset.browser_download_url, 'btn primary'));
+    const apk = apkAsset(release);
+    if (asset) box.append(link('Windows kurulumu indir ↗', asset.browser_download_url, 'btn primary'));
+    if (apk) box.append(link('Android APK indir ↓', apk.browser_download_url, 'btn'));
     box.append(link('GitHub sürüm notları ↗', release.html_url));
     return box;
   }
@@ -86,10 +89,16 @@
       details.append(summary, content);
       row.append(details);
       const asset = installer(release);
+      const apk = apkAsset(release);
       const download = link(asset ? 'İndir ↓' : 'Sürümü gör ↗',
         asset?.browser_download_url || release.html_url, 'release-quick-download');
       download.setAttribute('aria-label', (release.name || release.tag_name) + (asset ? ' indir' : ' sürümünü gör'));
       row.append(download);
+      if (apk) {
+        const apkDownload = link('APK ↓', apk.browser_download_url, 'release-quick-download');
+        apkDownload.setAttribute('aria-label', (release.name || release.tag_name) + ' Android APK indir');
+        row.append(apkDownload);
+      }
       card.append(row);
       target.append(card);
     });

@@ -73,26 +73,26 @@ def _make_release(
 
 
 class TestMetadataConsistency(unittest.TestCase):
-    def test_package_constants_match_build_a114(self) -> None:
+    def test_package_constants_match_build_c137(self) -> None:
         self.assertEqual(APP_NAME, "HMZLauncher")
-        self.assertEqual(APP_VERSION, "NT 5.1-alpha")
-        self.assertEqual(APP_BUILD, "A114")
+        self.assertEqual(APP_VERSION, "NT 5.2-alpha")
+        self.assertEqual(APP_BUILD, "C137")
         self.assertEqual(APP_CHANNEL, "ALPHA")
-        self.assertEqual(APP_DISPLAY_VERSION, "NT v5.1-alpha (Build A114)")
-        self.assertEqual(APP_TITLE, "HMZLauncher NT v5.1-alpha (Build A114)")
+        self.assertEqual(APP_DISPLAY_VERSION, "NT v5.2-alpha (Build C137)")
+        self.assertEqual(APP_TITLE, "HMZLauncher NT v5.2-alpha (Build C137)")
 
-    def test_packaging_scripts_match_build_a114_without_a113(self) -> None:
+    def test_packaging_scripts_match_build_c137_without_a114(self) -> None:
         build_ps1 = (REPO_ROOT / "build_setup.ps1").read_text(encoding="utf-8")
         iss_script = (REPO_ROOT / "installer" / "hmzlauncher.iss").read_text(encoding="utf-8")
 
-        self.assertIn('$AppVersion = "NT-5.1-alpha-A114"', build_ps1)
-        self.assertNotIn("A113", build_ps1)
+        self.assertIn('$AppVersion = "NT-5.2-alpha-C137"', build_ps1)
+        self.assertNotIn("A114", build_ps1)
 
-        self.assertIn('#define MyAppVersion "NT-5.1-alpha-A114"', iss_script)
-        self.assertIn('#define MyAppDisplayVersion "NT v5.1-alpha (Build A114)"', iss_script)
-        self.assertIn('#define MyAppNumericVersion "5.1.114.0"', iss_script)
-        self.assertIn("Build A114", iss_script)
-        self.assertNotIn("A113", iss_script)
+        self.assertIn('#define MyAppVersion "NT-5.2-alpha-C137"', iss_script)
+        self.assertIn('#define MyAppDisplayVersion "NT v5.2-alpha (Build C137)"', iss_script)
+        self.assertIn('#define MyAppNumericVersion "5.2.137.0"', iss_script)
+        self.assertIn("Build C137", iss_script)
+        self.assertNotIn("A114", iss_script)
 
 
 class TestParseVersionTuple(unittest.TestCase):
@@ -173,10 +173,10 @@ class TestIsNewerVersion(unittest.TestCase):
         self.assertTrue(updater.is_newer_version("5.2-alpha", "NT 5.1-alpha", "A114"))
         self.assertTrue(updater.is_newer_version("5.1-beta", "NT 5.1-alpha", "A114"))
 
-        # 1-arg call uses default APP_VERSION / APP_BUILD (A114)
-        self.assertTrue(updater.is_newer_version("NT-v5.1-alpha-A115"))
+        # 1-arg call uses default APP_VERSION / APP_BUILD (NT 5.2-alpha / C137)
+        self.assertTrue(updater.is_newer_version("NT-v5.2-alpha-C138"))
+        self.assertFalse(updater.is_newer_version("NT-v5.2-alpha-C137"))
         self.assertFalse(updater.is_newer_version("NT-v5.1-alpha-A114"))
-        self.assertFalse(updater.is_newer_version("NT-v5.1-alpha-A113"))
 
 
 class TestCheckForUpdates(unittest.TestCase):
@@ -258,24 +258,24 @@ class TestCheckForUpdates(unittest.TestCase):
 
     def test_zero_arg_call_uses_package_app_version_and_app_build(self) -> None:
         rel_same = _make_release(
-            tag_name="NT-v5.1-alpha-A114",
-            name="HMZLauncher NT v5.1-alpha (Build A114)",
+            tag_name="NT-v5.2-alpha-C137",
+            name="HMZLauncher NT v5.2-alpha (Build C137)",
         )
         with patch("hmzlauncher.core.updater.requests.get", return_value=_make_api_response([rel_same])):
             info, msg = updater.check_for_updates()
         self.assertIsNone(info)
-        self.assertIn("A114", msg)
+        self.assertIn("C137", msg)
 
         rel_newer = _make_release(
-            tag_name="NT-v5.1-alpha-A115",
-            name="HMZLauncher NT v5.1-alpha (Build A115)",
+            tag_name="NT-v5.2-alpha-C138",
+            name="HMZLauncher NT v5.2-alpha (Build C138)",
         )
         with patch("hmzlauncher.core.updater.requests.get", return_value=_make_api_response([rel_newer])):
             info2, msg2 = updater.check_for_updates()
         self.assertIsNotNone(info2)
         assert info2 is not None
-        self.assertIn("A115", info2.version)
-        self.assertIn("A115", msg2)
+        self.assertIn("C138", info2.version)
+        self.assertIn("C138", msg2)
 
 
 class TestUpdaterHeadlessQtSmoke(unittest.TestCase):
@@ -291,9 +291,9 @@ class TestUpdaterHeadlessQtSmoke(unittest.TestCase):
         from hmzlauncher.ui.workers import CheckUpdateWorker
 
         release = _make_release(
-            tag_name="NT-v5.1-alpha-A115",
-            name="HMZLauncher NT v5.1-alpha (Build A115)",
-            installer_name="HMZLauncher-Setup-NT-5.1-alpha-A115.exe",
+            tag_name="NT-v5.2-alpha-C138",
+            name="HMZLauncher NT v5.2-alpha (Build C138)",
+            installer_name="HMZLauncher-Setup-NT-5.2-alpha-C138.exe",
         )
         worker = CheckUpdateWorker(silent=True)
         events: list[tuple[object, str, bool]] = []
@@ -306,11 +306,11 @@ class TestUpdaterHeadlessQtSmoke(unittest.TestCase):
         info, msg, silent = events[0]
         self.assertIsInstance(info, updater.UpdateInfo)
         assert isinstance(info, updater.UpdateInfo)
-        self.assertIn("A115", info.version)
-        self.assertIn("A115", msg)
+        self.assertIn("C138", info.version)
+        self.assertIn("C138", msg)
         self.assertTrue(silent)
 
-    def test_main_window_headless_title_shows_build_a114(self) -> None:
+    def test_main_window_headless_title_shows_build_c137(self) -> None:
         from hmzlauncher.core.accounts import AccountManager
         from hmzlauncher.ui.main_window import MainWindow
 
@@ -328,7 +328,7 @@ class TestUpdaterHeadlessQtSmoke(unittest.TestCase):
             ):
                 win = MainWindow()
                 try:
-                    self.assertEqual(win.windowTitle(), "HMZLauncher NT v5.1-alpha (Build A114)")
+                    self.assertEqual(win.windowTitle(), "HMZLauncher NT v5.2-alpha (Build C137)")
                     self.assertEqual(win.windowTitle(), APP_TITLE)
                 finally:
                     win.close()

@@ -1,10 +1,10 @@
-; HMZLauncher Custom Inno Setup 7 Script (NT v5.1-alpha Build A114)
+; HMZLauncher Custom Inno Setup 7 Script (NT v5.2-alpha Build C137)
 ; Derlemek icin: "D:\Inno Setup 7\ISCC.exe" installer\hmzlauncher.iss
 
 #define MyAppName "HMZLauncher"
-#define MyAppVersion "NT-5.1-alpha-A114"
-#define MyAppDisplayVersion "NT v5.1-alpha (Build A114)"
-#define MyAppNumericVersion "5.1.114.0"
+#define MyAppVersion "NT-5.2-alpha-C137"
+#define MyAppDisplayVersion "NT v5.2-alpha (Build C137)"
+#define MyAppNumericVersion "5.2.137.0"
 #define MyAppPublisher "HMZSTUDIOS"
 #define MyAppURL "https://hmzstudios98.github.io/HMZLauncher/"
 #define MyAppExeName "HMZLauncher.exe"
@@ -57,13 +57,13 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-turkish.SetupWindowTitle=HMZLauncher NT v5.1 — Kurulum Sihirbazı
-turkish.WelcomeLabel1=HMZLauncher NT v5.1 Kurulum Sihirbazına Hoş Geldiniz
-turkish.WelcomeLabel2=Bu sihirbaz bilgisayarınıza HMZLauncher (NT v5.1-alpha • Build A114) uygulamasını kurar veya mevcut kurulumu günceller.%n%nVanilla, Snapshot, Old Beta, Old Alpha, OptiFine ve modlu (Fabric, Forge, NeoForge, Quilt) Minecraft sürümleri; Ely.by OAuth2 (PKCE), Microsoft ve Bedava (şifresiz) giriş desteği tek pakette hazırdır.
+turkish.SetupWindowTitle=HMZLauncher NT v5.2 — Kurulum Sihirbazı
+turkish.WelcomeLabel1=HMZLauncher NT v5.2 Kurulum Sihirbazına Hoş Geldiniz
+turkish.WelcomeLabel2=Bu sihirbaz bilgisayarınıza HMZLauncher (NT v5.2-alpha • Build C137) uygulamasını kurar veya mevcut kurulumu günceller.%n%nVanilla, Snapshot, Old Beta, Old Alpha, OptiFine ve modlu (Fabric, Forge, NeoForge, Quilt) Minecraft sürümleri; Ely.by OAuth2 (PKCE), Microsoft ve Bedava (şifresiz) giriş desteği tek pakette hazırdır.
 turkish.ClickNext=Devam etmek için İleri'ye, sihirbazdan çıkmak için İptal'e tıklayın.
-turkish.FinishedHeadingLabel=HMZLauncher NT v5.1 Kurulumu Başarıyla Tamamlandı!
-turkish.FinishedLabelNoIcons=HMZLauncher NT v5.1 sisteminize hazır hale getirildi.
-turkish.FinishedLabel=HMZLauncher NT v5.1 sisteminize kuruldu. Masaüstü veya Başlat Menüsü kısayolundan hemen başlatabilirsiniz.
+turkish.FinishedHeadingLabel=HMZLauncher NT v5.2 Kurulumu Başarıyla Tamamlandı!
+turkish.FinishedLabelNoIcons=HMZLauncher NT v5.2 sisteminize hazır hale getirildi.
+turkish.FinishedLabel=HMZLauncher NT v5.2 sisteminize kuruldu. Masaüstü veya Başlat Menüsü kısayolundan hemen başlatabilirsiniz.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -113,7 +113,7 @@ begin
 
   StudioLinkLbl := TNewStaticText.Create(WizardForm);
   StudioLinkLbl.Parent := WizardForm;
-  StudioLinkLbl.Caption := 'HMZSTUDIOS • NT v5.1-alpha (Build A114)';
+  StudioLinkLbl.Caption := 'HMZSTUDIOS • NT v5.2-alpha (Build C137)';
   StudioLinkLbl.Font.Style := [fsUnderline];
   StudioLinkLbl.Font.Color := $fc84c0;
   StudioLinkLbl.Cursor := crHand;

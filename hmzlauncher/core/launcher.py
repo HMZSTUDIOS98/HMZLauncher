@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -69,6 +70,18 @@ def build_launch_options(
     return options
 
 
+_SENSITIVE_FLAGS = {
+    "--accesstoken",
+    "--clientid",
+    "--xuid",
+    "--token",
+    "--refreshtoken",
+    "--session",
+}
+_SENSITIVE_JVM_PROP_RE = re.compile(r"^-D([^=]+)=(.*)$", re.IGNORECASE)
+_BEARER_INLINE_RE = re.compile(r"(?i)\bBearer\s+\S+")
+
+
 def redact_command_for_log(command: list[str]) -> str:
     """Format launch command for Developer Console while redacting sensitive tokens."""
     redacted: list[str] = []
@@ -78,9 +91,28 @@ def redact_command_for_log(command: list[str]) -> str:
             redacted.append("***")
             hide_next = False
             continue
-        redacted.append(arg)
-        if arg in ("--accessToken", "--clientId", "--xuid"):
+        lower = arg.lower()
+        if lower == "bearer":
+            redacted.append("Bearer")
             hide_next = True
+            continue
+        if lower in _SENSITIVE_FLAGS:
+            redacted.append(arg)
+            hide_next = True
+            continue
+        if arg.startswith("--") and "=" in arg:
+            flag_part, _, _ = arg.partition("=")
+            if flag_part.lower() in _SENSITIVE_FLAGS:
+                redacted.append(f"{flag_part}=***")
+                continue
+        jvm_match = _SENSITIVE_JVM_PROP_RE.match(arg)
+        if jvm_match:
+            prop_name = jvm_match.group(1)
+            prop_lower = prop_name.lower()
+            if any(k in prop_lower for k in ("password", "token", "secret", "apikey", "api_key")):
+                redacted.append(f"-D{prop_name}=***")
+                continue
+        redacted.append(_BEARER_INLINE_RE.sub("Bearer ***", arg))
     return " ".join(redacted)
 
 

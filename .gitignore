@@ -9,3 +9,4 @@ dist/
 .idea/
 minecraft/
 data/
+hmzlauncher/core/_local_secrets.py

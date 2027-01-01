@@ -7,11 +7,13 @@ from typing import Any
 
 import requests
 
+from hmzlauncher import APP_NAME, APP_VERSION
+
 
 MOJANG_V2_BASE = "https://launchercontent.mojang.com/v2/"
 MOJANG_V2_INDEX_URL = f"{MOJANG_V2_BASE}javaPatchNotes.json"
 WIKI_API_URL = "https://minecraft.wiki/api.php"
-USER_AGENT = "HMZLauncher/0.1.0-alpha (https://hmzstudios98.github.io/)"
+USER_AGENT = f"{APP_NAME}/{APP_VERSION} (https://hmzstudios98.github.io/)"
 
 _v2_index_cache: dict[str, dict[str, Any]] | None = None
 _detail_cache: dict[str, tuple[str, str, str]] = {}

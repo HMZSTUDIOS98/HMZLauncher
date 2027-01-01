@@ -170,7 +170,7 @@ begin
         '  "show_notices": true,' + #13#10 +
         '  "auto_check_updates": true' + #13#10 +
         '}' + #13#10;
-      SaveStringToFile(ConfigPath, ConfigJson, False);
+      SaveStringToUTF8File(ConfigPath, ConfigJson, False);
     end;
   end;
 end;

@@ -8,8 +8,8 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
-from PyQt6.QtCore import QSize, QThread, QTimer, Qt
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtCore import QSize, QThread, QTimer, QUrl, Qt
+from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -36,7 +36,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from hmzlauncher import APP_BUILD, APP_CHANNEL, APP_DISPLAY_VERSION, APP_NAME, APP_TITLE, APP_VERSION
+from hmzlauncher import APP_DISPLAY_VERSION, APP_NAME, APP_TITLE
 from hmzlauncher.core.accounts import Account, AccountManager
 from hmzlauncher.core.config import LauncherConfig, detect_java_installations
 from hmzlauncher.core.updater import UpdateInfo, launch_installer_and_prepare_exit
@@ -53,6 +53,7 @@ from hmzlauncher.ui.icons import (
     make_icon,
     make_microsoft_badge,
 )
+from hmzlauncher.ui.mods_panel import ModsPanelWidget
 from hmzlauncher.ui.workers import (
     CheckUpdateWorker,
     DownloadUpdateWorker,
@@ -377,7 +378,7 @@ class MainWindow(QMainWindow):
         head.setSpacing(6)
 
         self.hub_tab_buttons: list[QPushButton] = []
-        for idx, label in enumerate(("Kurulu Sürümler", "Minecraft Haberleri", "Sürüm Notları")):
+        for idx, label in enumerate(("Kurulu Sürümler", "Minecraft Haberleri", "Sürüm Notları", "Modlar")):
             tbtn = QPushButton(label)
             tbtn.setProperty("class", "IconToolBtn")
             tbtn.setFixedHeight(30)
@@ -459,7 +460,9 @@ class MainWindow(QMainWindow):
         patch_layout.addLayout(patch_top)
 
         self.patch_viewer = QTextBrowser()
-        self.patch_viewer.setOpenExternalLinks(True)
+        self.patch_viewer.setOpenExternalLinks(False)
+        self.patch_viewer.setOpenLinks(False)
+        self.patch_viewer.anchorClicked.connect(self._on_patch_anchor_clicked)
         self.patch_viewer.setStyleSheet(
             "QTextBrowser { background-color: rgba(26, 29, 32, 0.88); color: #e6eaee; "
             "border: 1px solid rgba(118, 124, 130, 0.45); border-radius: 3px; padding: 10px; font-size: 12.5px; }"
@@ -467,6 +470,17 @@ class MainWindow(QMainWindow):
         self.patch_viewer.setHtml("<p style='color:#aeb5bc;'>Resmi Java Edition sürüm notları yükleniyor...</p>")
         patch_layout.addWidget(self.patch_viewer, 1)
         self.hub_stack.addWidget(patch_tab)
+
+        # Tab 3: In-app Mod Manager (Modrinth + CurseForge + Local mods/)
+        self.mods_panel = ModsPanelWidget(
+            get_game_dir=lambda: self.config.game_directory,
+            get_curseforge_key=lambda: self.config.get_effective_curseforge_api_key(),
+            get_default_mc_and_loader=self._get_selected_mc_and_loader,
+            parent=self.notices_container,
+        )
+        self.mods_panel.log_message.connect(self._log)
+        self.mods_panel.open_settings_requested.connect(lambda: self._switch_left_page(2))
+        self.hub_stack.addWidget(self.mods_panel)
 
         n_layout.addWidget(self.hub_stack, 1)
 
@@ -500,6 +514,30 @@ class MainWindow(QMainWindow):
             btn.setProperty("active", "true" if i == index else "false")
             btn.style().unpolish(btn)
             btn.style().polish(btn)
+        if index == 3 and hasattr(self, "mods_panel"):
+            self.mods_panel.on_tab_activated()
+
+    def _on_patch_anchor_clicked(self, url: QUrl) -> None:
+        if url.isValid() and url.scheme().lower() == "https":
+            QDesktopServices.openUrl(url)
+
+    def _get_selected_mc_and_loader(self) -> tuple[str, str]:
+        ver_id = (
+            str(self.play_version_combo.currentData() or "").strip()
+            if hasattr(self, "play_version_combo")
+            else ""
+        )
+        if not ver_id or ver_id == INSTALL_VERSION_SENTINEL:
+            return ("", "")
+        try:
+            meta = get_installed_version_meta(self.config.game_directory, ver_id)
+            if meta:
+                mc_ver = str(meta.get("mc_version") or "")
+                loader_id = str(meta.get("loader_id") or "")
+                return (mc_ver, loader_id if loader_id in ("fabric", "forge", "neoforge", "quilt") else "")
+        except Exception:
+            pass
+        return ("", "")
 
     def _track_worker(self, worker: QThread) -> None:
         """Keep a strong reference to every QThread until it finishes so GC never destroys a running thread."""
@@ -996,7 +1034,14 @@ class MainWindow(QMainWindow):
         self.ms_client_id_input.setPlaceholderText("Microsoft OAuth Client ID (isteğe bağlı)")
         grid.addWidget(self.ms_client_id_input, 6, 1)
 
-        # 8. Launcher Preferences Toggles
+        # 8. CurseForge API Key (optional; Modrinth works without a key)
+        grid.addWidget(QLabel("CurseForge API"), 7, 0)
+        self.cf_api_key_input = QLineEdit()
+        self.cf_api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.cf_api_key_input.setPlaceholderText("CurseForge x-api-key (isteğe bağlı; console.curseforge.com)")
+        grid.addWidget(self.cf_api_key_input, 7, 1)
+
+        # 9. Launcher Preferences Toggles
         toggles_col = QVBoxLayout()
         toggles_col.setSpacing(6)
         self.show_notices_chk = QCheckBox("Ana ekranda duyurular panelini göster")
@@ -1005,10 +1050,10 @@ class MainWindow(QMainWindow):
         toggles_col.addWidget(self.show_notices_chk)
         toggles_col.addWidget(self.close_on_launch_chk)
         toggles_col.addWidget(self.auto_update_chk)
-        grid.addLayout(toggles_col, 7, 1)
+        grid.addLayout(toggles_col, 8, 1)
 
-        # 9. Launcher Update Check Row
-        grid.addWidget(QLabel("Başlatıcı Sürümü"), 8, 0)
+        # 10. Launcher Update Check Row
+        grid.addWidget(QLabel("Başlatıcı Sürümü"), 9, 0)
         upd_row = QHBoxLayout()
         upd_row.setSpacing(8)
         self.app_update_status_lbl = QLabel(APP_DISPLAY_VERSION)
@@ -1022,10 +1067,10 @@ class MainWindow(QMainWindow):
         self.check_app_upd_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.check_app_upd_btn.clicked.connect(lambda: self._check_launcher_updates(silent=False))
         upd_row.addWidget(self.check_app_upd_btn)
-        grid.addLayout(upd_row, 8, 1)
+        grid.addLayout(upd_row, 9, 1)
 
         grid.setColumnStretch(1, 1)
-        grid.setRowStretch(9, 1)
+        grid.setRowStretch(10, 1)
         scroll.setWidget(container)
         outer.addWidget(scroll, 1)
 
@@ -1110,7 +1155,13 @@ class MainWindow(QMainWindow):
             custom = Path(mode)
             bg_path = custom if custom.exists() else get_asset_path("legacy_bg.png")
         self.canvas.set_background_image(bg_path)
-        self.notices_container.setVisible(self.config.show_notices)
+        show_notices = bool(self.config.show_notices)
+        self.notices_container.setVisible(True)
+        if len(self.hub_tab_buttons) >= 3:
+            self.hub_tab_buttons[1].setVisible(show_notices)
+            self.hub_tab_buttons[2].setVisible(show_notices)
+        if not show_notices and self.hub_stack.currentIndex() in (1, 2):
+            self._switch_hub_tab(0)
 
     # ------------------------------------------------------------------
     # In-Panel Account Flows (Right Panel)
@@ -1310,13 +1361,6 @@ class MainWindow(QMainWindow):
             item.setIcon(make_icon("check" if v.installed else "cube", "#4ade80" if v.installed else "#aeb5bc", 15))
             item.setData(Qt.ItemDataRole.UserRole, v.id)
             self.versions_list.addItem(item)
-
-    def _on_play_version_changed(self, index: int) -> None:
-        vid = self.play_version_combo.itemData(index)
-        if vid:
-            self.config.selected_version = str(vid)
-            self.config.save()
-            self._update_play_button_label()
 
     def _on_quick_filter_changed(self) -> None:
         self.config.show_releases = self.chk_release.isChecked()
@@ -1698,6 +1742,7 @@ class MainWindow(QMainWindow):
         self.fullscreen_chk.setChecked(self.config.fullscreen)
         self.jvm_args_input.setText(self.config.jvm_arguments)
         self.ms_client_id_input.setText(self.config.ms_client_id)
+        self.cf_api_key_input.setText(self.config.curseforge_api_key)
         self.show_notices_chk.setChecked(self.config.show_notices)
         self.close_on_launch_chk.setChecked(self.config.close_on_launch)
         self.auto_update_chk.setChecked(self.config.auto_check_updates)
@@ -1724,10 +1769,14 @@ class MainWindow(QMainWindow):
         self.config.fullscreen = self.fullscreen_chk.isChecked()
         self.config.jvm_arguments = self.jvm_args_input.text().strip()
         self.config.ms_client_id = self.ms_client_id_input.text().strip()
+        self.config.curseforge_api_key = self.cf_api_key_input.text().strip()
         self.config.show_notices = self.show_notices_chk.isChecked()
         self.config.close_on_launch = self.close_on_launch_chk.isChecked()
         self.config.auto_check_updates = self.auto_update_chk.isChecked()
         self.config.save()
+
+        if hasattr(self, "mods_panel"):
+            self.mods_panel.notify_api_key_changed()
 
         self._apply_background_from_config()
         self._refresh_versions()
@@ -1848,6 +1897,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self.account_panel._stop_oauth_sessions()
+        if hasattr(self, "mods_panel"):
+            self.mods_panel.stop_all_workers()
         panel_workers = [
             self.account_panel._ely_worker,
             self.account_panel._ely_oauth_worker,

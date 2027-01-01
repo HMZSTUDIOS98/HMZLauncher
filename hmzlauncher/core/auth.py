@@ -155,6 +155,42 @@ class ElyByOAuthSession:
                 returned_state = qs.get("state", [""])[0]
                 code = qs.get("code", [""])[0]
 
+                if returned_state != session.state:
+                    self.send_response(400)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(
+                        (
+                            "<html><head><title>HMZLauncher — Ely.by</title></head>"
+                            "<body style='background:#181b1f;color:#e6eaee;font-family:Segoe UI,sans-serif;"
+                            "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;'>"
+                            "<div style='text-align:center;padding:32px 38px;background:#2b2f33;"
+                            "border:1px solid #9c27b0;border-radius:6px;max-width:440px;'>"
+                            "<h2 style='color:#f87171;margin-top:0;'>Geçersiz state parametresi</h2>"
+                            "<p>Oturum doğrulaması eşleşmedi. Bekleyen giriş penceresi aktif kalacaktır.</p>"
+                            "</div></body></html>"
+                        ).encode("utf-8")
+                    )
+                    return
+
+                if session._event.is_set():
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(
+                        (
+                            "<html><head><title>HMZLauncher — Ely.by</title></head>"
+                            "<body style='background:#181b1f;color:#e6eaee;font-family:Segoe UI,sans-serif;"
+                            "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;'>"
+                            "<div style='text-align:center;padding:32px 38px;background:#2b2f33;"
+                            "border:1px solid #9c27b0;border-radius:6px;max-width:440px;'>"
+                            "<h2 style='color:#d8b4fe;margin-top:0;'>Oturum Zaten Tamamlandı</h2>"
+                            "<p>Bu sekmeyi kapatıp HMZLauncher'a dönebilirsiniz.</p>"
+                            "</div></body></html>"
+                        ).encode("utf-8")
+                    )
+                    return
+
                 if err:
                     desc = qs.get("error_description", [err])[0]
                     safe_desc = html.escape(str(desc))
@@ -163,11 +199,11 @@ class ElyByOAuthSession:
                         "<h2 style='color:#f87171;margin-top:0;'>Giriş İptal Edildi</h2>"
                         f"<p>{safe_desc}</p>"
                     )
-                elif returned_state != session.state or not code:
-                    session._oauth_error = "Geçersiz OAuth2 yanıtı (state veya code uyuşmadı)."
+                elif not code:
+                    session._oauth_error = "Geçersiz OAuth2 yanıtı (yetkilendirme kodu eksik)."
                     ok_html = (
                         "<h2 style='color:#f87171;margin-top:0;'>Doğrulama Hatası</h2>"
-                        "<p>Oturum anahtarı doğrulanamadı. Lütfen tekrar deneyin.</p>"
+                        "<p>Yetkilendirme kodu alınamadı. Lütfen tekrar deneyin.</p>"
                     )
                 else:
                     session._auth_code = code
@@ -176,6 +212,7 @@ class ElyByOAuthSession:
                         "<p>Hesabınız bağlandı. Bu sekmeyi kapatıp HMZLauncher'a dönebilirsiniz.</p>"
                     )
 
+                session._event.set()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
@@ -189,7 +226,6 @@ class ElyByOAuthSession:
                         f"{ok_html}</div></body></html>"
                     ).encode("utf-8")
                 )
-                session._event.set()
 
             def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
                 return
@@ -388,7 +424,43 @@ class MicrosoftLoginSession:
                     self.send_response(404)
                     self.end_headers()
                     return
+
+                qs = parse_qs(parsed.query)
+                returned_state = qs.get("state", [""])[0]
+                if returned_state != session.state:
+                    self.send_response(400)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(
+                        (
+                            "<html><body style='background:#0f172a;color:#e2e8f0;font-family:Segoe UI,sans-serif;"
+                            "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;'>"
+                            "<div style='text-align:center;padding:32px;background:#1e293b;border-radius:12px;'>"
+                            "<h2 style='color:#f87171;margin-top:0;'>Geçersiz state parametresi</h2>"
+                            "<p>Oturum doğrulaması eşleşmedi. Bekleyen giriş penceresi aktif kalacaktır.</p>"
+                            "</div></body></html>"
+                        ).encode("utf-8")
+                    )
+                    return
+
+                if session._event.is_set():
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(
+                        (
+                            "<html><body style='background:#0f172a;color:#e2e8f0;font-family:Segoe UI,sans-serif;"
+                            "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;'>"
+                            "<div style='text-align:center;padding:32px;background:#1e293b;border-radius:12px;'>"
+                            "<h2 style='color:#22c55e;margin-top:0;'>Oturum Zaten Tamamlandı</h2>"
+                            "<p>Bu sekmeyi kapatıp HMZLauncher'a dönebilirsiniz.</p>"
+                            "</div></body></html>"
+                        ).encode("utf-8")
+                    )
+                    return
+
                 session._callback_url = f"http://localhost:{MS_REDIRECT_PORT}{self.path}"
+                session._event.set()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
@@ -402,7 +474,6 @@ class MicrosoftLoginSession:
                         "</div></body></html>"
                     ).encode("utf-8")
                 )
-                session._event.set()
 
             def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
                 return

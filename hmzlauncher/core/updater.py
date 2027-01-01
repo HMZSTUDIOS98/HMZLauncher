@@ -17,7 +17,7 @@ from hmzlauncher.core.config import get_default_app_dir
 
 
 GITHUB_REPO = "HMZSTUDIOS98/HMZLauncher"
-GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=5"
+GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=20"
 GITHUB_RELEASES_WEB = f"https://github.com/{GITHUB_REPO}/releases"
 USER_AGENT = f"{APP_NAME}/{APP_VERSION}"
 
@@ -226,6 +226,8 @@ def download_update_installer(
     allowed_prefix = f"https://github.com/{GITHUB_REPO}/releases/download/"
     if not info.installer_url or not info.installer_url.startswith(allowed_prefix):
         raise RuntimeError("Güncelleme dosyası yalnızca resmi HMZLauncher GitHub Releases üzerinden indirilebilir.")
+    if not info.sha256_url or not info.sha256_url.startswith(allowed_prefix):
+        raise RuntimeError("Güncelleme için SHA256SUMS.txt doğrulama dosyası bulunamadı (fail-closed).")
 
     updates_dir = (get_default_app_dir() / "cache" / "updates").resolve()
     updates_dir.mkdir(parents=True, exist_ok=True)
@@ -239,35 +241,60 @@ def download_update_installer(
     tmp = target.with_suffix(".tmp")
 
     hasher = hashlib.sha256()
-    with requests.get(info.installer_url, headers={"User-Agent": USER_AGENT}, stream=True, timeout=60) as r:
-        r.raise_for_status()
-        total = int(r.headers.get("content-length", 0))
-        downloaded = 0
-        with tmp.open("wb") as fh:
-            for chunk in r.iter_content(chunk_size=65536):
-                if chunk:
-                    hasher.update(chunk)
-                    fh.write(chunk)
-                    downloaded += len(chunk)
-                    if progress_cb and total > 0:
-                        progress_cb(downloaded, total)
+    try:
+        with requests.get(info.installer_url, headers={"User-Agent": USER_AGENT}, stream=True, timeout=60) as r:
+            r.raise_for_status()
+            final_url = getattr(r, "url", None)
+            if isinstance(final_url, str) and final_url and not final_url.startswith("https://"):
+                raise RuntimeError("Güncelleme indirme yönlendirmesi güvenli (HTTPS) değil.")
+            headers = getattr(r, "headers", None)
+            raw_total: Any = headers.get("content-length", 0) if hasattr(headers, "get") else 0
+            total = 0
+            if isinstance(raw_total, (str, int)) and not isinstance(raw_total, bool):
+                try:
+                    total = int(raw_total)
+                except ValueError:
+                    total = 0
+            downloaded = 0
+            with tmp.open("wb") as fh:
+                for chunk in r.iter_content(chunk_size=65536):
+                    if chunk:
+                        hasher.update(chunk)
+                        fh.write(chunk)
+                        downloaded += len(chunk)
+                        if progress_cb and total > 0:
+                            progress_cb(downloaded, total)
 
-    # Verify SHA-256 against SHA256SUMS.txt if published alongside the release
-    if info.sha256_url and info.sha256_url.startswith(allowed_prefix):
+        # Fail-closed SHA-256 verification against official SHA256SUMS.txt
         sha_resp = requests.get(info.sha256_url, headers={"User-Agent": USER_AGENT}, timeout=15)
         sha_resp.raise_for_status()
+        sha_final_url = getattr(sha_resp, "url", None)
+        if isinstance(sha_final_url, str) and sha_final_url and not sha_final_url.startswith("https://"):
+            raise RuntimeError("SHA256SUMS.txt yönlendirmesi güvenli (HTTPS) değil.")
+
         expected = ""
         for line in sha_resp.text.splitlines():
             parts = line.strip().split()
-            if len(parts) >= 2 and parts[-1].lstrip("*") == filename:
-                expected = parts[0].lower()
+            if len(parts) < 2:
+                continue
+            cand_hash = parts[0].lower()
+            cand_name = parts[-1].lstrip("*")
+            if (cand_name == filename or Path(cand_name).name == filename) and re.fullmatch(
+                r"[0-9a-f]{64}", cand_hash
+            ):
+                expected = cand_hash
                 break
-        if expected and hasher.hexdigest().lower() != expected:
-            tmp.unlink(missing_ok=True)
+
+        if not expected:
+            raise RuntimeError(f"SHA256SUMS.txt içinde '{filename}' için doğrulama özeti bulunamadı.")
+        if hasher.hexdigest().lower() != expected:
             raise RuntimeError("Güncelleme dosyasının SHA-256 bütünlük doğrulaması başarısız oldu!")
 
-    tmp.replace(target)
-    return target
+        tmp.replace(target)
+        return target
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def launch_installer_and_prepare_exit(installer_path: Path) -> None:

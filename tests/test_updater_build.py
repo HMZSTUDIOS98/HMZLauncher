@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import tempfile
 import unittest
@@ -93,6 +94,9 @@ class TestMetadataConsistency(unittest.TestCase):
         self.assertIn('#define MyAppNumericVersion "5.2.137.0"', iss_script)
         self.assertIn("Build C137", iss_script)
         self.assertNotIn("A114", iss_script)
+        self.assertIn("SaveStringToUTF8File(ConfigPath,", iss_script)
+        self.assertNotIn("SaveStringToFile(ConfigPath,", iss_script)
+        self.assertIn("SaveStringToFile(ProfilesPath,", iss_script)
 
 
 class TestParseVersionTuple(unittest.TestCase):
@@ -332,6 +336,126 @@ class TestUpdaterHeadlessQtSmoke(unittest.TestCase):
                     self.assertEqual(win.windowTitle(), APP_TITLE)
                 finally:
                     win.close()
+
+
+class TestDownloadUpdateInstaller(unittest.TestCase):
+    def _official_info(self, *, sha256_url: str | None = None) -> updater.UpdateInfo:
+        base = f"https://github.com/{updater.GITHUB_REPO}/releases/download/NT-v5.2-alpha-C138"
+        return updater.UpdateInfo(
+            version="NT-5.2-alpha-C138",
+            tag_name="NT-v5.2-alpha-C138",
+            title="HMZLauncher NT v5.2-alpha (Build C138)",
+            notes="Notes",
+            html_url=f"https://github.com/{updater.GITHUB_REPO}/releases/tag/NT-v5.2-alpha-C138",
+            installer_url=f"{base}/HMZLauncher-Setup-NT-5.2-alpha-C138.exe",
+            installer_name="HMZLauncher-Setup-NT-5.2-alpha-C138.exe",
+            sha256_url=f"{base}/SHA256SUMS.txt" if sha256_url is None else sha256_url,
+        )
+
+    def _stream_exe_resp(self, payload: bytes, *, url: str | None = None) -> MagicMock:
+        r = MagicMock()
+        r.url = url or f"https://github.com/{updater.GITHUB_REPO}/releases/download/NT-v5.2-alpha-C138/HMZLauncher-Setup-NT-5.2-alpha-C138.exe"
+        r.headers = {"content-length": str(len(payload))}
+        r.iter_content.return_value = [payload]
+        r.__enter__.return_value = r
+        r.__exit__.return_value = False
+        return r
+
+    def test_matching_sha256sums_succeeds_and_removes_tmp(self) -> None:
+        exe_bytes = b"MZ-dummy-installer-bytes"
+        digest = hashlib.sha256(exe_bytes).hexdigest()
+        info = self._official_info()
+
+        def fake_get(url: str, **kwargs):
+            if url.endswith(".exe"):
+                return self._stream_exe_resp(exe_bytes)
+            if url.endswith("SHA256SUMS.txt"):
+                resp = MagicMock()
+                resp.url = url
+                resp.text = f"{digest}  HMZLauncher-Setup-NT-5.2-alpha-C138.exe\n"
+                return resp
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with (
+                patch("hmzlauncher.core.updater.get_default_app_dir", return_value=Path(tmpdir)),
+                patch("hmzlauncher.core.updater.requests.get", side_effect=fake_get),
+            ):
+                target = updater.download_update_installer(info)
+            self.assertTrue(target.exists())
+            self.assertEqual(target.read_bytes(), exe_bytes)
+            self.assertFalse(target.with_suffix(".tmp").exists())
+
+    def test_fail_closed_sha256_errors_raise_and_cleanup_tmp(self) -> None:
+        exe_bytes = b"MZ-dummy-installer-bytes"
+        wrong_digest = "0" * 64
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            updates_dir = Path(tmpdir) / "cache" / "updates"
+
+            # 1. Missing sha256_url
+            with patch("hmzlauncher.core.updater.get_default_app_dir", return_value=Path(tmpdir)):
+                with self.assertRaises(RuntimeError):
+                    updater.download_update_installer(self._official_info(sha256_url=""))
+
+            # 2. Non-official sha256_url
+            with patch("hmzlauncher.core.updater.get_default_app_dir", return_value=Path(tmpdir)):
+                with self.assertRaises(RuntimeError):
+                    updater.download_update_installer(
+                        self._official_info(sha256_url="https://evil.example.com/SHA256SUMS.txt")
+                    )
+
+            # 3. SHA256SUMS.txt HTTP error
+            def fake_get_http_err(url: str, **kwargs):
+                if url.endswith(".exe"):
+                    return self._stream_exe_resp(exe_bytes)
+                resp = MagicMock()
+                resp.url = url
+                resp.raise_for_status.side_effect = requests.HTTPError("500 Server Error")
+                return resp
+
+            with (
+                patch("hmzlauncher.core.updater.get_default_app_dir", return_value=Path(tmpdir)),
+                patch("hmzlauncher.core.updater.requests.get", side_effect=fake_get_http_err),
+            ):
+                with self.assertRaises(requests.HTTPError):
+                    updater.download_update_installer(self._official_info())
+            self.assertEqual(list(updates_dir.glob("*.tmp")), [])
+
+            # 4. Missing filename entry in SHA256SUMS.txt
+            def fake_get_missing_entry(url: str, **kwargs):
+                if url.endswith(".exe"):
+                    return self._stream_exe_resp(exe_bytes)
+                resp = MagicMock()
+                resp.url = url
+                resp.text = f"{hashlib.sha256(exe_bytes).hexdigest()}  OtherInstaller.exe\n"
+                return resp
+
+            with (
+                patch("hmzlauncher.core.updater.get_default_app_dir", return_value=Path(tmpdir)),
+                patch("hmzlauncher.core.updater.requests.get", side_effect=fake_get_missing_entry),
+            ):
+                with self.assertRaises(RuntimeError):
+                    updater.download_update_installer(self._official_info())
+            self.assertEqual(list(updates_dir.glob("*.tmp")), [])
+
+            # 5. Checksum mismatch
+            def fake_get_mismatch(url: str, **kwargs):
+                if url.endswith(".exe"):
+                    return self._stream_exe_resp(exe_bytes)
+                resp = MagicMock()
+                resp.url = url
+                resp.text = f"{wrong_digest}  HMZLauncher-Setup-NT-5.2-alpha-C138.exe\n"
+                return resp
+
+            with (
+                patch("hmzlauncher.core.updater.get_default_app_dir", return_value=Path(tmpdir)),
+                patch("hmzlauncher.core.updater.requests.get", side_effect=fake_get_mismatch),
+            ):
+                with self.assertRaises(RuntimeError):
+                    updater.download_update_installer(self._official_info())
+            self.assertEqual(list(updates_dir.glob("*.tmp")), [])
+            self.assertFalse((updates_dir / "HMZLauncher-Setup-NT-5.2-alpha-C138.exe").exists())
 
 
 if __name__ == "__main__":

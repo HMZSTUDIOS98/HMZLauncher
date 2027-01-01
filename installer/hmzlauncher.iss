@@ -140,6 +140,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   GameDir, DataDir, ProfilesPath, ConfigPath, ConfigJson: String;
+  ConfigLines: TArrayOfString;
 begin
   if CurStep = ssPostInstall then
   begin
@@ -170,7 +171,9 @@ begin
         '  "show_notices": true,' + #13#10 +
         '  "auto_check_updates": true' + #13#10 +
         '}' + #13#10;
-      SaveStringToUTF8File(ConfigPath, ConfigJson, False);
+      SetArrayLength(ConfigLines, 1);
+      ConfigLines[0] := ConfigJson;
+      SaveStringsToUTF8FileWithoutBOM(ConfigPath, ConfigLines, False);
     end;
   end;
 end;
